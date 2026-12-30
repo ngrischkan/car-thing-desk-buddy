@@ -95,7 +95,7 @@ function leaderLines(json) {
   for (const t of json.leaders || []) {
     const lines = [];
     for (const cat of (t.leaders || []).slice(0, 2)) {
-      const top = cat.leaders?.[0], who = top?.athlete?.shortName, v = top?.displayValue;
+      const top = cat.leaders?.[0], who = top?.athlete?.shortName, v = top?.displayValue?.replace(/^Matches: \d+, /, "");
       if (!who || !v || v === "0") continue;
       const label = cat.shortDisplayName || cat.abbreviation || LEADER[cat.displayName] || cat.displayName || "";
       lines.push(`${who} ${/^[\d.]+$/.test(v) ? `${v} ${label}`.trim() : v}`);

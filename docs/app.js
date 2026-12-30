@@ -103,8 +103,10 @@ function drawClock(t) {
   $("#clock").innerHTML = `<svg viewBox="0 0 ${x - 1} 7" style="--w:${x - 1}" shape-rendering="crispEdges"><path d="${d}"/></svg>`;
   $("#clock").setAttribute("aria-label", t);
 }
+// the World Juniors are on the ticker and in the list, but they are not "your" games
+const mine = () => feed.games().filter(g => !g.event);
 function drawNext(now) {
-  const games = feed.games(), live = games.find(g => g.live && !stale());
+  const games = mine(), live = games.find(g => g.live && !stale());
   const g = live || games.filter(g => g.state === "pre" && g.start > now && !g.tbd).sort((a, b) => a.start - b.start)[0];
   const p = $("#next");
   p.classList.toggle("now", !!live);
@@ -225,7 +227,7 @@ function draw(force) {
   minute = c;
   drawClock(c);
   drawNext(now);
-  if (L.mode !== "mini") drawTrack($("#track"), day(feed.games(), now), L.W - (L.mode === "tall" ? 32 : 48), { char: L.mode === "tall" ? 8.6 : 10, h24: cfg.h24, empty: "OPEN TRACK TODAY" });
+  if (L.mode !== "mini") drawTrack($("#track"), day(mine(), now), L.W - (L.mode === "tall" ? 32 : 48), { char: L.mode === "tall" ? 8.6 : 10, h24: cfg.h24, empty: "OPEN TRACK TODAY" });
   drawBoard(now);
   drawTicker(false);
 }
@@ -329,7 +331,7 @@ $("#install-how").textContent = native || standalone ? "To set up another phone,
 addEventListener("beforeinstallprompt", e => { e.preventDefault(); ask = e; $("#install").hidden = false; });
 $("#install").onclick = async () => { if (!ask) return; ask.prompt(); await ask.userChoice; ask = null; $("#install").hidden = true; };
 addEventListener("appinstalled", () => ($("#install").hidden = true));
-if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js");
+if (isSecureContext && location.protocol.startsWith("http") && "serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
 // the widget follows changes made in the main window
 addEventListener("storage", e => { if (e.key === "db.config") { cfg = saved(); apply(); } });
 
