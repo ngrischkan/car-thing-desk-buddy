@@ -7,6 +7,8 @@ enum WorldJuniors {
     static let feedURL = "https://api.thescore.com/wjhc/events"
     /// The label holds "HOCKEY" so the driver on the screen plays hockey. It wraps onto two lines.
     static let sport = "WJC HOCKEY"
+    /// IIHF under-20 championship badge. theScore's feed has no league logo. Downloaded once per start, like the others.
+    static let logoURL = "https://thumb.wikimedia.org/wikipedia/en/thumb/b/b4/IIHF_U20_World_Championship_logo.svg/500px-IIHF_U20_World_Championship_logo.svg.png"
 
     private static func utc(_ s: String) -> Date { ISO8601DateFormatter().date(from: s)! }
     /// Quarterfinals start Jan 2 2027, 12:00 in Alberta. Group standings are old news from then on.
