@@ -13,7 +13,9 @@ export const LEAGUES = {
   cfb: { path: "football/college-football", tag: "CFB", name: "College football", college: "c" },
   ncaam: { path: "basketball/mens-college-basketball", tag: "NCAAM", name: "Men's college hoops", college: "m" },
   ncaaw: { path: "basketball/womens-college-basketball", tag: "NCAAW", name: "Women's college hoops", college: "w" },
-  ncaah: { path: "hockey/mens-college-hockey", tag: "NCAAH", name: "College hockey", college: "h" },
+  ncaah: { path: "hockey/mens-college-hockey", tag: "NCAAH", name: "College hockey", college: "h",
+    // ESPN's own icon is thin sticks with black tape, which disappears on the black league block
+    logo: "https://a.espncdn.com/i/espn/misc_logos/500/ncaa.png" },
   wnba: { path: "basketball/wnba", tag: "WNBA", name: "WNBA" },
   mls: { path: "soccer/usa.1", tag: "MLS", name: "MLS", soccer: true },
   epl: { path: "soccer/eng.1", tag: "EPL", name: "Premier League", soccer: true },
@@ -183,7 +185,8 @@ export class Feed {
       const [lg, id] = key.split(":"), j = await quiet(get(`${API}${LEAGUES[lg].path}/news?team=${id}&limit=10`));
       if (j) this.news[key] = (j.articles || []).filter(a => a.headline && a.type !== "Media" && !(now - Date.parse(a.published) > 3 * DAY)).slice(0, 2).map(a => a.headline);
     });
-    for (const lg of new Set(teams.map(t => t.split(":")[0]))) if (!(lg in this.logos)) jobs.push(async () => {
+    for (const lg of new Set(teams.map(t => t.split(":")[0]))) if (LEAGUES[lg].logo) this.logos[lg] = LEAGUES[lg].logo;
+    else if (!(lg in this.logos)) jobs.push(async () => {
       const j = await quiet(get(`${API}${LEAGUES[lg].path}/scoreboard`)), ls = j?.leagues?.[0]?.logos;
       if (j) this.logos[lg] = (ls?.find(l => l.rel?.includes("dark")) || ls?.[0])?.href || "";
     });
