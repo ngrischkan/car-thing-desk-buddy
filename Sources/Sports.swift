@@ -36,6 +36,7 @@ final class SportsWatcher {
         "basketball/nba:5",
         "baseball/mlb:5",
         "hockey/nhl:29",
+        "soccer/usa.1:183",
     ]
     static func sportLabel(_ league: String) -> String {
         switch league {
@@ -43,6 +44,9 @@ final class SportsWatcher {
         case "basketball/mens-college-basketball": return "NCAAM"
         case "basketball/womens-college-basketball": return "NCAAW"
         case "hockey/mens-college-hockey": return "NCAAH"
+        case "soccer/usa.1": return "MLS"
+        case "soccer/usa.nwsl": return "NWSL"
+        case "soccer/eng.1": return "EPL"
         default: return (league.split(separator: "/").last.map(String.init) ?? league).uppercased()
         }
     }
@@ -100,8 +104,12 @@ final class SportsWatcher {
     private var juniorsAt = Date.distantPast
     private var leagueLogo: [String: String] = [:]   // sport label (NBA, CFB…) -> league logo URL
 
+    /// ESPN's own college hockey icon is thin sticks with black tape, which disappears on the black league block.
+    private static let betterLeagueLogos = ["hockey/mens-college-hockey": "https://a.espncdn.com/i/espn/misc_logos/500/ncaa.png"]
+
     /// League logo from a scoreboard response, preferring the version made for dark backgrounds.
-    private static func leagueLogoURL(_ json: [String: Any]?) -> String? {
+    private static func leagueLogoURL(_ json: [String: Any]?, league: String) -> String? {
+        if let better = betterLeagueLogos[league] { return better }
         guard let lg = (json?["leagues"] as? [[String: Any]])?.first,
               let logos = lg["logos"] as? [[String: Any]], !logos.isEmpty else { return nil }
         let dark = logos.first { (($0["rel"] as? [String]) ?? []).contains("dark") }
@@ -124,10 +132,8 @@ final class SportsWatcher {
         for (idx, (league, id)) in teamList.enumerated() {
             let key = "\(league):\(id)"
             group.enter()
-            fetch("https://site.api.espn.com/apis/site/v2/sports/\(league)/teams/\(id)/schedule") { json in
+            fetchSchedule(league, id) { events, abbr in
                 defer { group.leave() }
-                guard let events = json?["events"] as? [[String: Any]] else { return }
-                let abbr = ((json?["team"] as? [String: Any])?["abbreviation"] as? String) ?? ""
                 var out: [(item: Item, event: String, abbr: String)] = []
                 for e in Self.pickTeamGames(events) {
                     if let it = Self.item(e, fav: true, league: league) { out.append((it, (e["id"] as? String) ?? "", abbr)) }
@@ -138,7 +144,7 @@ final class SportsWatcher {
                 group.enter()
                 fetch("https://site.api.espn.com/apis/site/v2/sports/\(league)/scoreboard") { json in
                     defer { group.leave() }
-                    if let u = Self.leagueLogoURL(json) { lock.lock(); newLeagueLogos[Self.sportLabel(league)] = u; lock.unlock() }
+                    if let u = Self.leagueLogoURL(json, league: league) { lock.lock(); newLeagueLogos[Self.sportLabel(league)] = u; lock.unlock() }
                 }
             }
             if doInfo {
@@ -170,7 +176,7 @@ final class SportsWatcher {
             group.enter()
             fetch("https://site.api.espn.com/apis/site/v2/sports/\(league)/scoreboard") { json in
                 defer { group.leave() }
-                if let u = Self.leagueLogoURL(json) { lock.lock(); newLeagueLogos[Self.sportLabel(league)] = u; lock.unlock() }
+                if let u = Self.leagueLogoURL(json, league: league) { lock.lock(); newLeagueLogos[Self.sportLabel(league)] = u; lock.unlock() }
                 guard let events = json?["events"] as? [[String: Any]] else { return }
                 lock.lock()
                 for e in events where Self.isBigGame(e) {
@@ -324,7 +330,9 @@ final class SportsWatcher {
             for cat in ((t["leaders"] as? [[String: Any]]) ?? []).prefix(2) {
                 guard let top = (cat["leaders"] as? [[String: Any]])?.first else { continue }
                 let name = ((top["athlete"] as? [String: Any])?["shortName"] as? String) ?? ""
-                let dv = (top["displayValue"] as? String) ?? ""
+                // soccer says "Matches: 12, Goals: 5": keep the part that matters
+                let dv = ((top["displayValue"] as? String) ?? "")
+                    .replacingOccurrences(of: "^Matches: \\d+, ", with: "", options: .regularExpression)
                 let catName = ((cat["shortDisplayName"] as? String) ?? (cat["abbreviation"] as? String)
                                ?? (cat["displayName"] as? String) ?? "")
                 var val = dv
@@ -335,6 +343,22 @@ final class SportsWatcher {
             if !abbr.isEmpty { out[abbr] = lines }
         }
         return out
+    }
+
+    /// A team's games and its abbreviation. ESPN lists soccer results and upcoming matches separately, so soccer needs both.
+    private func fetchSchedule(_ league: String, _ id: String, done: @escaping ([[String: Any]], String) -> Void) {
+        let url = "https://site.api.espn.com/apis/site/v2/sports/\(league)/teams/\(id)/schedule"
+        func read(_ json: [String: Any]?) -> ([[String: Any]], String) {
+            ((json?["events"] as? [[String: Any]]) ?? [], ((json?["team"] as? [String: Any])?["abbreviation"] as? String) ?? "")
+        }
+        fetch(url) { [weak self] json in
+            let (events, abbr) = read(json)
+            guard league.hasPrefix("soccer/"), let self = self else { return done(events, abbr) }
+            self.fetch(url + "?fixture=true") { json in
+                let (more, abbr2) = read(json)
+                done(events + more, abbr.isEmpty ? abbr2 : abbr)
+            }
+        }
     }
 
     private func fetch(_ url: String, done: @escaping ([String: Any]?) -> Void) {
