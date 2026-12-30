@@ -3,7 +3,8 @@ import CryptoKit
 import Foundation
 import Network
 
-/// Polls Spotify's Web API for what's playing on any of your devices (phone included).
+/// Polls Spotify's Web API for what's playing on any of your devices (phone included), and passes on
+/// the Car Thing's dial: volume, next and previous song.
 /// Auth: Authorization Code + PKCE with a loopback redirect, no client secret needed.
 final class SpotifyWatcher {
     struct NowPlaying: Equatable {
@@ -12,11 +13,12 @@ final class SpotifyWatcher {
         var artist = ""
         var progressMs = 0
         var durationMs = 0
-        var volume = -1
+        var volume = -1                 // -1 = unknown, or this device doesn't let apps change it
         var deviceName = ""
         var trackId = ""
     }
 
+    private static let controlScope = "user-modify-playback-state"
     static let redirectPort: UInt16 = 8765
     static var redirectURI: String { "http://127.0.0.1:\(redirectPort)/callback" }
 
@@ -24,6 +26,8 @@ final class SpotifyWatcher {
     private(set) var status: Status = .notConfigured { didSet { if status != oldValue { onStatus?(status) } } }
     var onStatus: ((Status) -> Void)?
     var onUpdate: ((NowPlaying) -> Void)?
+    /// False until you have approved music controls (logins from before they existed can only read).
+    private(set) var canControl = false { didSet { if canControl != oldValue { onStatus?(status) } } }
     private(set) var current = NowPlaying()
 
     private let clientId: String
@@ -71,7 +75,7 @@ final class SpotifyWatcher {
             URLQueryItem(name: "code_challenge_method", value: "S256"),
             URLQueryItem(name: "code_challenge", value: challenge),
             URLQueryItem(name: "state", value: stateToken),
-            URLQueryItem(name: "scope", value: "user-read-playback-state user-read-currently-playing"),
+            URLQueryItem(name: "scope", value: "user-read-playback-state user-read-currently-playing \(Self.controlScope)"),
         ]
         Log.info("spotify: opening login page")
         NSWorkspace.shared.open(c.url!)
@@ -157,6 +161,9 @@ final class SpotifyWatcher {
                     return
                 }
                 self.accessToken = access
+                if let scope = obj["scope"] as? String {
+                    self.canControl = scope.split(separator: " ").contains { $0 == Self.controlScope }
+                }
                 if let r = obj["refresh_token"] as? String, !r.isEmpty { self.refreshToken = r }
                 let secs = (obj["expires_in"] as? NSNumber)?.doubleValue ?? 3600
                 self.expiresAt = Date().addingTimeInterval(secs - 60)
@@ -214,6 +221,9 @@ final class SpotifyWatcher {
         np.progressMs = (obj["progress_ms"] as? NSNumber)?.intValue ?? 0
         if let dev = obj["device"] as? [String: Any] {
             np.volume = (dev["volume_percent"] as? NSNumber)?.intValue ?? -1
+            if (dev["supports_volume"] as? Bool) == false { np.volume = -1 }
+            // Spotify can report the old volume for a moment after a change
+            else if let v = wantedVolume, volumeBusy || Date() < volumeHold { np.volume = v }
             np.deviceName = dev["name"] as? String ?? ""
         }
         if let item = obj["item"] as? [String: Any] {
@@ -240,6 +250,108 @@ final class SpotifyWatcher {
             lastSent = Date()
             onUpdate?(np)
         }
+    }
+
+    // MARK: controls
+
+    /// Why a control didn't work, short enough for the Car Thing's screen.
+    struct ControlError: Error { let text: String }
+    typealias Done = (ControlError?) -> Void
+
+    private var wantedVolume: Int?
+    private var volumeBusy = false
+    private var volumeHold = Date.distantPast
+    private var volumeWaiters: [Done] = []
+
+    func skip(forward: Bool, _ done: @escaping Done) {
+        control("POST", forward ? "next" : "previous") { [weak self] error in
+            done(error)
+            guard error == nil else { return }
+            // show the new song without waiting for the next regular check
+            for delay in [0.4, 1.2] {
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { self?.poll() }
+            }
+        }
+    }
+
+    /// One request at a time: while one is on its way, only the newest volume is kept.
+    func setVolume(_ percent: Int, _ done: @escaping Done) {
+        wantedVolume = max(0, min(100, percent))
+        volumeWaiters.append(done)
+        if !volumeBusy { sendVolume() }
+    }
+
+    private func sendVolume() {
+        guard let volume = wantedVolume else { return }
+        volumeBusy = true
+        control("PUT", "volume?volume_percent=\(volume)") { [weak self] error in
+            guard let self = self else { return }
+            if error == nil, self.wantedVolume != volume { self.sendVolume(); return }
+            self.volumeBusy = false
+            if error == nil {
+                self.volumeHold = Date().addingTimeInterval(3)
+                if self.current.volume >= 0 {
+                    var np = self.current
+                    np.volume = volume
+                    self.publish(np)
+                }
+            } else {
+                self.wantedVolume = nil
+            }
+            let waiters = self.volumeWaiters
+            self.volumeWaiters = []
+            waiters.forEach { $0(error) }
+        }
+    }
+
+    private func control(_ method: String, _ path: String, retry: Bool = true, _ done: @escaping Done) {
+        guard !clientId.isEmpty, !refreshToken.isEmpty else { return done(ControlError(text: "CONNECT SPOTIFY ON YOUR MAC")) }
+        if accessToken.isEmpty || Date() >= expiresAt {
+            guard retry else { return done(ControlError(text: "SPOTIFY LOGIN FAILED")) }
+            refresh { [weak self] ok in
+                guard ok else { return done(ControlError(text: "CAN'T REACH SPOTIFY")) }
+                self?.control(method, path, retry: false, done)
+            }
+            return
+        }
+        guard canControl else { return done(ControlError(text: "ALLOW CONTROLS ON YOUR MAC")) }
+        guard Date() >= backoffUntil else { return done(ControlError(text: "SPOTIFY IS BUSY, TRY AGAIN SOON")) }
+        var req = URLRequest(url: URL(string: "https://api.spotify.com/v1/me/player/\(path)")!)
+        req.httpMethod = method
+        req.httpBody = Data()   // Spotify wants a Content-Length, even for an empty body
+        req.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        req.timeoutInterval = 6
+        URLSession.shared.dataTask(with: req) { [weak self] data, resp, _ in
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                let http = resp as? HTTPURLResponse
+                let code = http?.statusCode ?? 0
+                if (200..<300).contains(code) { return done(nil) }
+                if code == 401, retry {
+                    self.refresh { ok in
+                        guard ok else { return done(ControlError(text: "SPOTIFY LOGIN FAILED")) }
+                        self.control(method, path, retry: false, done)
+                    }
+                    return
+                }
+                let body = String(decoding: data ?? Data(), as: UTF8.self)
+                Log.info("spotify: \(path) failed (\(code)) \(body.prefix(200))")
+                let text: String
+                switch code {
+                case 0: text = "CAN'T REACH SPOTIFY"
+                case 404: text = "NOTHING IS PLAYING"
+                case 429:
+                    let wait = Double(http?.value(forHTTPHeaderField: "Retry-After") ?? "") ?? 30
+                    self.backoffUntil = Date().addingTimeInterval(wait)
+                    text = "SPOTIFY IS BUSY, TRY AGAIN SOON"
+                case 403 where body.contains("PREMIUM"): text = "NEEDS SPOTIFY PREMIUM"
+                case 403 where body.lowercased().contains("scope"): text = "ALLOW CONTROLS ON YOUR MAC"
+                case 403 where path.hasPrefix("volume"): text = "CAN'T CHANGE VOLUME HERE"
+                default: text = "SPOTIFY SAID NO"
+                }
+                done(ControlError(text: text))
+            }
+        }.resume()
     }
 
     // MARK: token storage

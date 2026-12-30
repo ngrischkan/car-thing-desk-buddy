@@ -12,6 +12,7 @@ Spotify Car Thing with Nocturne firmware.
 | The race track | `screen-src/race-track/track.js`, `track.css` | same |
 | Today's games list (middle left) | `screen-src/race-track/games.js`, `games.css` | same |
 | Which games count as important | `isImportant` in `Sources/Sports.swift` (World Juniors: `favourite` and `today` in `WorldJuniors.swift`) | `bash install.sh` |
+| What the dial does | `screen-src/race-track/controls.js`, `controls.css` (Spotify side: `Sources/Spotify.swift`) | same, plus `bash install.sh` for the Swift side |
 | Anything else on the screen | see "Changing the screen" | same |
 | What data is sent | `Sources/*.swift` | `bash install.sh` |
 
@@ -34,6 +35,15 @@ Team format is `league path:ESPN team id`. Check an id before using it:
 `deskbuddy.activity`, `deskbuddy.music`, `deskbuddy.scores`, `deskbuddy.logo`, `deskbuddy.calendar`, `deskbuddy.games`. They are sent in
 `Sources/main.swift`. To show new data, send a new event there and listen for it in the screen the way
 `deskbuddy.calendar` is handled. Use the Mac's time (`ts`, `tz`), because the Car Thing's clock can be wrong.
+
+## The dial and buttons
+- They reach the page as browser events: turning the dial is `wheel` (`deltaX`, right is positive), pressing it is `Enter`,
+  the four top buttons are `1` to `4`, the settings button is `m`, the back button is `Escape`. Only the dial is used so far.
+- The screen talks to the Mac with a WebSocket `request`. Nocturne passes it on as a `call` to the helper, which answers it in
+  `handleControl` in `main.swift`. Use Nocturne's own method names (`spotify.player.next`, `.previous`, `.volume`, `.play`,
+  `.pause`...): it checks their parameters, and may not pass on made-up names.
+- Helper errors that start with `deskbuddy: ` are shown on the screen as they are.
+- Controls need the `user-modify-playback-state` permission and Spotify Premium.
 
 ## How wireless screen updates work
 - `push-screen.sh` copies `screen/` to `~/DeskBuddy/outbox/screen`, then writes an id to `~/DeskBuddy/outbox/push`. The helper

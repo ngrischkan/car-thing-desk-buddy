@@ -26,6 +26,9 @@ rep('h.translate(Qp,0)','h.translate(this.side?40:Qp,0)')
 rep('u=we(i.x,10,150)','u=we(i.x,this.side?62:10,150)')
 rep('return{act:l,c:r,seg:n}}','return{act:t.side&&(l==="paint"||l==="plant")?"polish":l,c:r,seg:n}}')   # their props are under the list
 rep('oh(n,ki,t.plantGrowth),ih(n,nf,t.paint),','t.side||(oh(n,ki,t.plantGrowth),ih(n,nf,t.paint)),')
+# the dial: controls.js. An unknown volume (-1) must not be drawn as the made-up 70 the bars use
+rep('r({playing:_.playing,volume:H})','r({playing:_.playing,volume:H,canVol:_.volume>=0})')
+rep('I.jsxs("footer",{className:"ticker bl2"','I.jsx(DbControls,{audio:n,song:l,offline:!$n&&y-m>15e3}),I.jsxs("footer",{className:"ticker bl2"')
 i=s.rindex('new URLSearchParams(location.search).has("lab")')
-s=s[:i]+open(d+'/track.js').read()+open(d+'/games.js').read()+s[i:]
-open(oj,'w').write(s); open(oc,'w').write(open(css).read()+'\n'+open(d+'/track.css').read()+open(d+'/games.css').read())
+s=s[:i]+''.join(open(d+'/'+f+'.js').read() for f in ('track','games','controls'))+s[i:]
+open(oj,'w').write(s); open(oc,'w').write(open(css).read()+'\n'+''.join(open(d+'/'+f+'.css').read() for f in ('track','games','controls')))
