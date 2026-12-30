@@ -7,6 +7,24 @@ calendar runs along the top as a race track, and scores and headlines for your t
 
 A small menu bar app on the Mac sends everything to the Car Thing over Bluetooth, so the Car Thing only needs power.
 
+## No Car Thing? Use any screen
+The same dashboard runs in a browser on a phone, a tablet, a spare monitor or a computer. It has the clock, the driver,
+your day's games on the race track, and the live ticker. There is nothing to sign in to.
+
+![Desk Buddy in a browser](docs/preview-browser.png)
+
+- **Browser:** open <https://ngrischkan.github.io/car-thing-desk-buddy/>, pick your teams and prop it up.
+- **App:** install it from the browser. iPhone or iPad: Share > Add to Home Screen. Android or Chrome: Install app.
+  Safari on a Mac: File > Add to Dock.
+- **Mac desktop widget:** `bash mac-app/build.sh` builds an app with a dashboard window and a small widget that sits on
+  the desktop. The menu bar icon has its size and an option to keep it on top.
+- **Anywhere that takes a web page** (Notion, OBS, a browser start page): add `?widget` to the address for the small
+  version, then your teams, like `?widget#teams=nba.5,nfl.5`. The settings panel can copy the `#teams` part for you.
+
+Calendar and music need the Mac helper, so those are only on the Car Thing for now.
+
+# The Car Thing version
+
 ## What you need
 - A Spotify Car Thing flashed with [Nocturne](https://github.com/usenocturne/nocturne) and paired with your Mac over Bluetooth
 - A Mac on macOS 12 or later with Apple's command line tools (`xcode-select --install`)
@@ -79,6 +97,8 @@ Logs are in `~/DeskBuddy/`. They can include your app names and Bluetooth device
 ## How the code is laid out
 - `Sources/`: the Mac helper, in Swift. `Sports.swift` is the ticker, `CalendarWatch.swift` the calendar,
   `Spotify.swift` the music, `CarThingLink.swift` and `Wire.swift` the Bluetooth link.
+- `docs/`: the browser version, plain files with no build step. GitHub Pages serves this folder.
+- `mac-app/`: the Mac window and desktop widget, a thin app around `docs/`.
 - `screen/`: the built web page that runs on the Car Thing.
 - `screen-src/`: readable source for the race track, your look choices (`custom.json`), and the script that builds `screen/`.
 
