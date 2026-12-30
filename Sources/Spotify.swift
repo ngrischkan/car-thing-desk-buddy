@@ -80,7 +80,9 @@ final class SpotifyWatcher {
     private func startCallbackServer() {
         listener?.cancel()
         do {
-            let l = try NWListener(using: .tcp, on: NWEndpoint.Port(rawValue: Self.redirectPort)!)
+            let local = NWParameters.tcp
+            local.requiredInterfaceType = .loopback   // only this Mac can reach the login page's answer
+            let l = try NWListener(using: local, on: NWEndpoint.Port(rawValue: Self.redirectPort)!)
             l.newConnectionHandler = { [weak self] conn in
                 conn.start(queue: .main)
                 conn.receive(minimumIncompleteLength: 1, maximumLength: 65536) { data, _, _, _ in
@@ -95,7 +97,7 @@ final class SpotifyWatcher {
                             body = "Spotify connected to Desk Buddy. You can close this tab."
                             self?.exchange(code: code)
                         } else {
-                            body = "Spotify login failed: \(q["error"] ?? "unknown"). Try again from the Desk Buddy menu."
+                            body = "Spotify login failed. Try again from the Desk Buddy menu."
                         }
                     }
                     let html = "<html><body style=\"font-family:-apple-system;background:#0b0b0c;color:#f2efe6;padding:40px\"><h2>\(body)</h2></body></html>"
