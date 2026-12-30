@@ -18,6 +18,8 @@ A small menu bar app on the Mac sends everything to the Car Thing over Bluetooth
     bash install.sh
 Builds the helper, installs it to `~/Applications`, and starts it at login. A flag appears in the menu bar
 (🏳 = looking for the Car Thing, 🏁 = connected). macOS asks for Bluetooth and Calendar permission; allow both.
+Rebuilding doesn't ask again: every build is signed with a certificate made on your Mac and kept in
+`~/DeskBuddy/signing`. Keep that folder private, and don't delete it, or macOS will ask once more.
 
 ### 2. Car Thing screen
 Plug the Car Thing into the Mac by USB, then:
