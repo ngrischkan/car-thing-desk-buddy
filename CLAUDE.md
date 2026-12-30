@@ -30,6 +30,15 @@ Team format is `league path:ESPN team id`. Check an id before using it:
 `Sources/main.swift`. To show new data, send a new event there and listen for it in the screen the way
 `deskbuddy.calendar` is handled. Use the Mac's time (`ts`, `tz`), because the Car Thing's clock can be wrong.
 
+## The browser version (`docs/`) and Mac desktop app (`mac-app/`)
+- Separate from the Car Thing screen: a change in one does not reach the other. No build step, plain ES modules.
+- `espn.js` gets the data (a port of `Sources/Sports.swift`), `app.js` draws it, `track.js` is the race track, `buddy.js` is
+  the driver (lifted from the minified bundle), `teams.js` is the picker's list.
+- Browsers can read ESPN's `schedule`, `summary`, `news` and `scoreboard`, but not `teams` or `teams/<id>` (no CORS header).
+- `layout()` in `app.js` picks `wide`, `tall` or `mini` (the widget, `?widget`) and sets `--u`, the unit for every size.
+- Preview: `python3 -m http.server -d docs`, then `/#teams=nba.5,nhl.29`. `?mood=sleep` forces a mood.
+- New file in `docs/`? Add it to `SHELL` in `sw.js`. The Mac app copies `docs/` in when `mac-app/build.sh` runs.
+
 ## Rules
 - `push-screen.sh` replaces the screen on the device and needs USB. Ask before running it.
 - Never commit anything from `~/DeskBuddy` (Spotify tokens, settings, logs with personal details).

@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Desk Buddy</title>
+    <meta name="description" content="A desk dashboard for any screen: a clock, your day's games as a race track, and a live ticker for your teams." />
+    <meta name="theme-color" content="#0b0b0c" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Desk Buddy" />
+    <meta property="og:title" content="Desk Buddy" />
+    <meta property="og:description" content="Turn a spare screen into a desk dashboard for your teams." />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" href="icons/icon-192.png" />
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <main id="stage">
+      <header>
+        <span class="flag" aria-hidden="true"></span><h1 id="name">BUDDY</h1>
+        <nav>
+          <button id="open" aria-label="Teams and settings" title="Teams and settings">
+            <svg viewBox="0 0 9 9" shape-rendering="crispEdges" aria-hidden="true"><path d="M0 1h9v1H0zM0 4h9v1H0zM0 7h9v1H0zM2 0h2v3H2zM5 3h2v3H5zM1 6h2v3H1z" /></svg>
+          </button>
+          <button id="full" aria-label="Full screen" title="Full screen" hidden>
+            <svg viewBox="0 0 9 9" shape-rendering="crispEdges" aria-hidden="true"><path d="M0 0h3v1H1v2H0zM6 0h3v3H8V1H6zM0 6h1v2h2v1H0zM8 6h1v3H6V8h2z" /></svg>
+          </button>
+        </nav>
+      </header>
+      <div id="clock" role="img"></div>
+      <p id="next"></p>
+      <div id="track" aria-hidden="true"></div>
+      <ul id="board" aria-label="Games"></ul>
+      <div id="ground" aria-hidden="true"></div>
+      <canvas id="scene" width="200" height="120" aria-hidden="true"></canvas>
+      <footer id="ticker">
+        <div class="league"></div>
+        <div class="main"></div>
+        <div class="promo" hidden></div>
+        <div class="prog"></div>
+      </footer>
+    </main>
+
+    <dialog id="settings" aria-labelledby="set-title">
+      <form method="dialog">
+        <div class="set-head">
+          <h2 id="set-title" tabindex="-1" autofocus>Your teams</h2>
+          <button class="primary" value="done">Done</button>
+        </div>
+        <div class="set-body">
+          <section>
+            <ul id="mine"></ul>
+            <input id="search" type="search" placeholder="Search a team or city" aria-label="Search teams" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" />
+            <div id="leagues" role="group" aria-label="Leagues"></div>
+            <ul id="results"></ul>
+          </section>
+          <section class="look">
+            <h3>Look</h3>
+            <div id="themes" role="group" aria-label="Colours"></div>
+            <label class="row"><span>Name in the corner</span><input id="set-name" maxlength="8" autocomplete="off" spellcheck="false" /></label>
+            <label class="row"><span>24-hour clock</span><input id="set-h24" type="checkbox" /></label>
+            <label class="row"><span>Driver sleeps midnight to 6</span><input id="set-night" type="checkbox" /></label>
+            <label class="row" id="awake-row"><span>Keep this screen on</span><input id="set-awake" type="checkbox" /></label>
+            <h3>Other screens</h3>
+            <p id="install-how"></p>
+            <div class="btns">
+              <button type="button" id="install" hidden>Install the app</button>
+              <button type="button" id="share">Copy a link with this setup</button>
+            </div>
+            <p class="fine">Scores and headlines come from ESPN's public feeds. Your choices stay on this device. Not affiliated with ESPN or any team.</p>
+          </section>
+        </div>
+      </form>
+    </dialog>
+    <div id="toast" role="status" hidden></div>
+    <noscript>Desk Buddy needs JavaScript.</noscript>
+  </body>
+</html>
