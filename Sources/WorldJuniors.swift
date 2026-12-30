@@ -11,6 +11,8 @@ enum WorldJuniors {
     static let logoURL = "https://thumb.wikimedia.org/wikipedia/en/thumb/b/b4/IIHF_U20_World_Championship_logo.svg/500px-IIHF_U20_World_Championship_logo.svg.png"
 
     private static func utc(_ s: String) -> Date { ISO8601DateFormatter().date(from: s)! }
+    /// The team listed with the favourites in today's games.
+    static let favourite = "CAN"
     /// Quarterfinals start Jan 2 2027, 12:00 in Alberta. Group standings are old news from then on.
     static let playoffs = utc("2027-01-02T19:00:00Z")
     /// The gold medal game starts Jan 5 2027, 7:30 PM in Alberta (02:30 UTC).
@@ -73,14 +75,14 @@ enum WorldJuniors {
         return Board(games: games, standings: now < playoffs ? standings(table, all) : [])
     }
 
-    /// Today's games for the list on the screen: the USA's in the group stage, all of them from the quarterfinals on.
+    /// Today's games for the list on the screen: the favourite's in the group stage, all of them from the quarterfinals on.
     static func today(_ events: [[String: Any]], now: Date = Date()) -> [SportsWatcher.Today] {
         guard now < hardStop else { return [] }
         return events.compactMap(parse).filter { g in
-            SportsWatcher.isToday(g.date, live: g.item.live, now: now) && (!g.group || g.away == "USA" || g.home == "USA")
+            SportsWatcher.isToday(g.date, live: g.item.live, now: now) && (!g.group || g.away == favourite || g.home == favourite)
         }.map { g in
             var it = g.item
-            it.fav = false
+            it.fav = g.away == favourite || g.home == favourite
             if it.status != "TIME TBD" { it.start = Int(g.date.timeIntervalSince1970) }
             return SportsWatcher.Today(item: it, at: Int(g.date.timeIntervalSince1970), event: "wjc \(g.away) \(g.home)")
         }

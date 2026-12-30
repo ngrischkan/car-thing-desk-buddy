@@ -11,7 +11,7 @@ Spotify Car Thing with Nocturne firmware.
 | Theme, corner name, idle ticker text | `screen-src/custom.json` | `bash screen-src/build.sh`, then `bash push-screen.sh` |
 | The race track | `screen-src/race-track/track.js`, `track.css` | same |
 | Today's games list (middle left) | `screen-src/race-track/games.js`, `games.css` | same |
-| Which games count as important | `isImportant` in `Sources/Sports.swift` (World Juniors: `today` in `WorldJuniors.swift`) | `bash install.sh` |
+| Which games count as important | `isImportant` in `Sources/Sports.swift` (World Juniors: `favourite` and `today` in `WorldJuniors.swift`) | `bash install.sh` |
 | Anything else on the screen | see "Changing the screen" | same |
 | What data is sent | `Sources/*.swift` | `bash install.sh` |
 

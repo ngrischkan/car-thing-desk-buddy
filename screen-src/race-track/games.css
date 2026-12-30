@@ -1,18 +1,10 @@
-.gm{position:absolute;left:24px;top:134px;width:336px;padding-bottom:8px;background:var(--bg);font-family:"DB Cond","Roboto Condensed","Arial Narrow",sans-serif;color:#f2efe6;white-space:nowrap;pointer-events:none}
+.gm{position:absolute;left:24px;top:138px;width:340px;padding-bottom:4px;background:var(--bg);font-family:"DB Cond","Roboto Condensed","Arial Narrow",sans-serif;color:#9a9aa2;white-space:nowrap;pointer-events:none}
 .gm.dim{opacity:.5}
-.gm-h{display:flex;justify-content:space-between;height:18px;font:13px/16px Silkscreen,monospace;letter-spacing:.5px;color:#9a9aa2}
-.gm-r{display:flex;align-items:center;height:32px;box-sizing:border-box;border-top:1px solid #26262a;border-left:3px solid transparent;padding-left:7px;font-size:20px;font-weight:500}
-.gm-r.fav{border-left-color:#ffcb05}
-.gm-r.post{color:#a5a5ad}
-.gm-t{display:flex;align-items:center;flex:0 0 120px;min-width:0}
-.gm-lg{flex:0 0 20px;width:20px;height:20px;object-fit:contain;margin-right:4px}
-.gm-rk{font-size:14px;margin-right:3px;color:#a5a5ad}
-.gm-t b{margin-left:6px;font-weight:700}
-.gm-t.win{color:#ffd23f}
-.gm-s{flex:1;min-width:0;text-align:right;line-height:15px}
-.gm-st,.gm-sp{display:block;overflow:hidden;text-overflow:ellipsis}
-.gm-st{font-size:17px;font-weight:700}
-.gm-sp{font-size:12px;line-height:12px;color:#9a9aa2}
-.gm-r.in .gm-st{color:var(--accent-light)}
-.gm-r.old .gm-st{color:#a5a5ad}
-.gm-st i{display:inline-block;width:8px;height:8px;background:#ff5a4e;margin-right:5px;vertical-align:1px}
+.gm-r{display:flex;align-items:center;height:42px;font-size:24px;font-weight:500}
+.gm-r.fav{color:#f2efe6}
+.gm-t{display:flex;align-items:center;flex:0 0 126px;min-width:0}
+.gm-lg{flex:0 0 28px;width:28px;height:28px;object-fit:contain;margin-right:7px}
+.gm-t b{margin-left:7px;font-weight:700}
+.gm-s{flex:1;min-width:0;text-align:right;font-size:18px;line-height:18px;overflow:hidden;text-overflow:ellipsis}
+.gm-s small{display:block;font-size:12px;line-height:12px;color:#9a9aa2}
+.gm-r.live .gm-s{color:var(--accent-light)}

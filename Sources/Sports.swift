@@ -32,7 +32,7 @@ final class SportsWatcher {
 
     var onUpdate: (([Item]) -> Void)?
     private(set) var items: [Item] = []
-    /// Today's list on the screen: every favourite's game today, then the important ones.
+    /// Today's list on the screen: every favourite's game still to finish today, then the important ones.
     private(set) var today: [Today] = []
     private var timer: Timer?
     private var anyLive = false
@@ -284,13 +284,16 @@ final class SportsWatcher {
 
     private func buildToday(mine: [Today], others: [Today]) {
         var seen = Set<String>()
-        var others = others
-        if Date().timeIntervalSince(juniorsAt) < 25 * 60 { others += WorldJuniors.today(juniors) }
-        // live first, then what's still to come, then finals; each by start time
+        var mine = mine, others = others
+        if Date().timeIntervalSince(juniorsAt) < 25 * 60 {
+            let wj = WorldJuniors.today(juniors)
+            mine += wj.filter { $0.item.fav }
+            others += wj.filter { !$0.item.fav }
+        }
+        // live first, then what's still to come, each by start time. Finished (or postponed) games leave the list.
         func order(_ list: [Today]) -> [Today] {
-            let rank = ["in": 0, "pre": 1, "post": 2]
-            return list.filter { Self.isToday(Date(timeIntervalSince1970: TimeInterval($0.at)), live: $0.item.live) && seen.insert($0.event).inserted }.sorted {
-                let a = rank[$0.item.state] ?? 1, b = rank[$1.item.state] ?? 1
+            return list.filter { $0.item.state != "post" && Self.isToday(Date(timeIntervalSince1970: TimeInterval($0.at)), live: $0.item.live) && seen.insert($0.event).inserted }.sorted {
+                let a = $0.item.live ? 0 : 1, b = $1.item.live ? 0 : 1
                 return (a, $0.at, $0.event) < (b, $1.at, $1.event)
             }
         }
@@ -591,14 +594,27 @@ final class SportsWatcher {
     // MARK: logos (downloaded on the Mac, shrunk, sent to the Car Thing as data URLs)
 
     private func wantLogo(_ url: String) {
-        guard !url.isEmpty, logos[url] == nil, !logoPending.contains(url), let u = URL(string: url) else { return }
+        guard !url.isEmpty, logos[url] == nil, !logoPending.contains(url) else { return }
         logoPending.insert(url)
-        URLSession.shared.dataTask(with: u) { [weak self] data, _, _ in
-            let small = data.flatMap { Self.shrink($0, to: 48) }
+        // ESPN draws most team logos twice. The one for dark backgrounds comes first: a navy logo disappears on this screen.
+        let dark = url.contains("/teamlogos/") ? url.replacingOccurrences(of: "/500/", with: "/500-dark/") : url
+        fetchLogo(dark == url ? [url] : [dark, url], as: url)
+    }
+
+    /// Tries each address in turn and keeps the first that is a picture.
+    private func fetchLogo(_ tries: [String], as url: String) {
+        guard let first = tries.first, let u = URL(string: first) else {
+            logoPending.remove(url)
+            Log.info("sports: logo failed \(url)")
+            return
+        }
+        URLSession.shared.dataTask(with: u) { [weak self] data, resp, _ in
+            let ok = (resp as? HTTPURLResponse)?.statusCode == 200
+            let small = ok ? data.flatMap { Self.shrink($0, to: 48) } : nil
             DispatchQueue.main.async {
                 guard let self = self else { return }
+                guard let png = small else { return self.fetchLogo(Array(tries.dropFirst()), as: url) }
                 self.logoPending.remove(url)
-                guard let png = small else { Log.info("sports: logo failed \(url)"); return }
                 let d = "data:image/png;base64," + png.base64EncodedString()
                 self.logos[url] = d
                 self.onLogo?(url, d)
