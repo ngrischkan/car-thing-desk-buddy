@@ -9,6 +9,8 @@ final class CarThingLink: NSObject, IOBluetoothRFCOMMChannelDelegate {
     var onStateChange: ((State) -> Void)?
     /// Called once the link is up and the daemon is ready; send your current state here.
     var onReady: (() -> Void)?
+    /// Sees every message first; returns true if it dealt with it. Used for screen updates.
+    var onMessage: (([String: Any?]) -> Bool)?
 
     private let config: Config
     private var channel: IOBluetoothRFCOMMChannel?
@@ -153,6 +155,7 @@ final class CarThingLink: NSObject, IOBluetoothRFCOMMChannelDelegate {
             Log.info("link: could not decode a \(payload.count)-byte message")
             return
         }
+        if onMessage?(obj) == true { return }
         let type = obj["type"] as? String ?? ""
         switch type {
         case "call":
@@ -202,7 +205,7 @@ final class CarThingLink: NSObject, IOBluetoothRFCOMMChannelDelegate {
         send(["type": "event", "topic": topic, "data": data])
     }
 
-    private func send(_ message: [String: Any]) {
+    func send(_ message: [String: Any]) {
         guard state == .connected, let ch = channel else { return }
         let payload = MsgPack.encode(message)
         let mtu = max(64, Int(ch.getMTU()))

@@ -44,6 +44,12 @@ enum MsgPack {
         case let f as Float:
             out.append(0xcb)
             appendBE(Double(f).bitPattern, &out)
+        case let data as Data:
+            let n = data.count
+            if n < 256 { out.append(0xc4); out.append(UInt8(n)) }
+            else if n < 65536 { out.append(0xc5); appendBE(UInt16(n), &out) }
+            else { out.append(0xc6); appendBE(UInt32(n), &out) }
+            out.append(data)
         case let arr as [Any?]:
             let n = arr.count
             if n < 16 { out.append(0x90 | UInt8(n)) }
@@ -63,12 +69,6 @@ enum MsgPack {
             }
         case let dict as [String: Any]:
             write(dict.mapValues { Optional($0) } as [String: Any?], into: &out)
-        case let data as Data:
-            let n = data.count
-            if n < 256 { out.append(0xc4); out.append(UInt8(n)) }
-            else if n < 65536 { out.append(0xc5); appendBE(UInt16(n), &out) }
-            else { out.append(0xc6); appendBE(UInt32(n), &out) }
-            out.append(data)
         case let n as NSNumber:
             // JSONSerialization numbers
             if CFGetTypeID(n) == CFBooleanGetTypeID() {

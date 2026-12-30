@@ -11,11 +11,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var spotify = SpotifyWatcher(clientId: config.spotifyClientId)
     private let sports = SportsWatcher()
     private let calendar = CalendarWatcher()
+    private let pusher = ScreenPusher(directory: Paths.dir)
 
     private var statusItem: NSStatusItem!
     private let linkLine = NSMenuItem(title: "Car Thing: starting…", action: nil, keyEquivalent: "")
     private let appLine = NSMenuItem(title: "Mode: –", action: nil, keyEquivalent: "")
     private let spotifyLine = NSMenuItem(title: "Spotify: –", action: nil, keyEquivalent: "")
+    private let screenLine = NSMenuItem(title: "Screen update: none yet", action: nil, keyEquivalent: "")
+    private let undoItem = NSMenuItem(title: "Undo last screen update", action: #selector(undoScreen), keyEquivalent: "")
 
     private var frontApp = ""
     private var mode = "desk"
@@ -61,6 +64,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case .searching, .idle: self.linkLine.title = "Car Thing: looking…"
             }
             self.statusItem.button?.title = state == .connected ? "🏁" : "🏳"
+            if state != .connected { self.pusher.linkLost() }
         }
         link.onReady = { [weak self] in
             self?.sendActivity()
@@ -70,7 +74,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             for (url, data) in self?.sports.logos ?? [:] {
                 self?.link.sendEvent("deskbuddy.logo", ["url": url, "data": data])
             }
+            self?.pusher.linkReady()
         }
+
+        // New screens arrive in ~/DeskBuddy/outbox (see push-screen.sh) and go out over Bluetooth.
+        pusher.send = { [weak self] message in self?.link.send(message) }
+        pusher.isConnected = { [weak self] in self?.link.state == .connected }
+        link.onMessage = { [weak self] message in self?.pusher.handle(message) ?? false }
+        pusher.onStatus = { [weak self] text, finished in
+            guard let self = self else { return }
+            self.screenLine.title = "Screen update: \(text)"
+            self.undoItem.isEnabled = self.pusher.canUndo
+            // A refreshed screen starts empty: give it the scores, music and calendar again.
+            if finished { DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in self?.link.onReady?() } }
+        }
+        pusher.start()
+        undoItem.isEnabled = pusher.canUndo
         link.start()
 
         sports.onUpdate = { [weak self] _ in self?.sendScores() }
@@ -94,12 +113,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         statusItem.button?.title = "🏳"
         let menu = NSMenu()
-        for item in [linkLine, appLine, spotifyLine] {
+        menu.autoenablesItems = false
+        for item in [linkLine, appLine, spotifyLine, screenLine] {
             item.isEnabled = false
             menu.addItem(item)
         }
         menu.addItem(.separator())
         menu.addItem(withTitle: "Connect Spotify…", action: #selector(connectSpotify), keyEquivalent: "").target = self
+        undoItem.target = self
+        menu.addItem(undoItem)
         menu.addItem(withTitle: "Open settings file", action: #selector(openConfig), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Open log", action: #selector(openLog), keyEquivalent: "").target = self
         menu.addItem(.separator())
@@ -108,6 +130,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func connectSpotify() { spotify.login() }
+    @objc private func undoScreen() { pusher.undo() }
     @objc private func openConfig() { NSWorkspace.shared.open(Paths.config) }
     @objc private func openLog() { NSWorkspace.shared.open(Paths.log) }
     @objc private func quit() { NSApp.terminate(nil) }

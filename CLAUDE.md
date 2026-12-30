@@ -30,6 +30,14 @@ Team format is `league path:ESPN team id`. Check an id before using it:
 `Sources/main.swift`. To show new data, send a new event there and listen for it in the screen the way
 `deskbuddy.calendar` is handled. Use the Mac's time (`ts`, `tz`), because the Car Thing's clock can be wrong.
 
+## How wireless screen updates work
+- `push-screen.sh` copies `screen/` to `~/DeskBuddy/outbox/screen`, then writes an id to `~/DeskBuddy/outbox/push`. The helper
+  packs it (`ScreenPackage.swift`), sends it (`ScreenPusher.swift`) and reports in `outbox/status.txt` as id, state, text.
+- It uses Nocturne's own updater: `ota.begin` with kind `builtinWebapp`, then `ota.package_ready`; the device pulls pieces with
+  `device.ota.transfer`. The version must be newer than the installed one, so it is the installed version plus a UTC timestamp.
+- Only `index.html` and files it leads to by name are sent. A script is added to `index.html` in the package that reloads the page
+  on `ota.complete`. The package is stored-block zstd because macOS has no zstd encoder.
+
 ## The browser version (`docs/`) and Mac desktop app (`mac-app/`)
 - Separate from the Car Thing screen: a change in one does not reach the other. No build step, plain ES modules.
 - `espn.js` gets the data (a port of `Sources/Sports.swift`), `app.js` draws it, `track.js` is the race track, `buddy.js` is
@@ -40,6 +48,6 @@ Team format is `league path:ESPN team id`. Check an id before using it:
 - New file in `docs/`? Add it to `SHELL` in `sw.js`. The Mac app copies `docs/` in when `mac-app/build.sh` runs.
 
 ## Rules
-- `push-screen.sh` replaces the screen on the device and needs USB. Ask before running it.
+- `push-screen.sh` replaces the screen on the device, over Bluetooth (`--usb` for a cable). Ask before running it.
 - Never commit anything from `~/DeskBuddy` (Spotify tokens, settings, logs with personal details).
 - macOS only: the helper cannot be compiled on Linux.

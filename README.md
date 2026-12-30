@@ -38,11 +38,20 @@ Builds the helper, installs it to `~/Applications`, and starts it at login. A fl
 (🏳 = looking for the Car Thing, 🏁 = connected). macOS asks for Bluetooth and Calendar permission; allow both.
 
 ### 2. Car Thing screen
-Plug the Car Thing into the Mac by USB, then:
+With the helper running and the flag showing 🏁:
 
     bash push-screen.sh
 
-This replaces Nocturne's own screen and keeps a backup on the device. To undo it: `bash restore-nocturne-screen.sh`
+The helper sends the screen over Bluetooth, no cable. This needs Nocturne 4.1.0 or later. The Car Thing checks the
+screen before swapping it in, and a dropped connection picks up where it left off.
+
+- **First time only:** when it says it is installed, wait a minute, then unplug the Car Thing's power and plug it back
+  in. After that, new screens show up by themselves.
+- **Go back one screen:** flag menu > **Undo last screen update** (from the second push on).
+- **Over USB instead:** plug the Car Thing into the Mac and run `bash push-screen.sh --usb`. This also keeps a backup of
+  Nocturne's own screen on the device, and `bash restore-nocturne-screen.sh` (USB too) puts it back. If you only ever
+  push over Bluetooth there is no such backup, so do the first push by USB if you want one.
+- A Nocturne firmware update can bring back Nocturne's own screen. Push again if it does.
 
 ### 3. Spotify (optional)
 1. Create an app at [developer.spotify.com/dashboard](https://developer.spotify.com/dashboard) with the redirect URI
@@ -78,7 +87,7 @@ Edit `screen-src/custom.json`:
 | `name` | The name in the top left corner and on the idle ticker (6 letters or fewer fits best) |
 | `idleText` | What the ticker says when there is nothing to show |
 
-Then rebuild the screen and send it to the Car Thing over USB:
+Then rebuild the screen and send it to the Car Thing:
 
     bash screen-src/build.sh
     bash push-screen.sh
@@ -96,7 +105,8 @@ Logs are in `~/DeskBuddy/`. They can include your app names and Bluetooth device
 
 ## How the code is laid out
 - `Sources/`: the Mac helper, in Swift. `Sports.swift` is the ticker, `CalendarWatch.swift` the calendar,
-  `Spotify.swift` the music, `CarThingLink.swift` and `Wire.swift` the Bluetooth link.
+  `Spotify.swift` the music, `CarThingLink.swift` and `Wire.swift` the Bluetooth link,
+  `ScreenPackage.swift` and `ScreenPusher.swift` the wireless screen updates.
 - `docs/`: the browser version, plain files with no build step. GitHub Pages serves this folder.
 - `mac-app/`: the Mac window and desktop widget, a thin app around `docs/`.
 - `screen/`: the built web page that runs on the Car Thing.
