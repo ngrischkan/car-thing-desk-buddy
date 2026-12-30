@@ -96,6 +96,8 @@ final class SportsWatcher {
     private var info: [String: TeamInfo] = [:]       // "league:id" -> record/standing
     private var news: [String: [Headline]] = [:]     // "league:id" -> recent headlines
     private var lastInfo = Date.distantPast
+    private var juniors: [[String: Any]] = []        // World Juniors games as last fetched
+    private var juniorsAt = Date.distantPast
     private var leagueLogo: [String: String] = [:]   // sport label (NBA, CFB…) -> league logo URL
 
     /// League logo from a scoreboard response, preferring the version made for dark backgrounds.
@@ -152,6 +154,15 @@ final class SportsWatcher {
                     guard let arts = json?["articles"] as? [[String: Any]] else { return }
                     let hs = Self.headlines(arts)
                     lock.lock(); newNews[key] = hs; lock.unlock()
+                }
+            }
+        }
+        if WorldJuniors.isOn() {
+            group.enter()
+            fetchAny(WorldJuniors.feedURL) { [weak self] obj in
+                DispatchQueue.main.async {
+                    if let self = self, let events = obj as? [[String: Any]] { self.juniors = events; self.juniorsAt = Date() }
+                    group.leave()
                 }
             }
         }
@@ -236,6 +247,13 @@ final class SportsWatcher {
             }
         }
         let favKeys = Set(gameItems.map { $0.key })
+        // World Juniors: first while a game is on, otherwise after the favourites. Nothing if the feed went quiet.
+        if Date().timeIntervalSince(juniorsAt) < 25 * 60 {
+            let wj = WorldJuniors.board(juniors)
+            let entries = wj.games.map { $0.dict } + wj.standings.map { $0.dict }
+            if wj.live { out = entries + out } else { out += entries }
+            gameItems += wj.games
+        }
         for b in big.filter({ !favKeys.contains($0.key) }).prefix(8) {
             gameItems.append(b)
             out.append(b.dict)
@@ -319,12 +337,16 @@ final class SportsWatcher {
     }
 
     private func fetch(_ url: String, done: @escaping ([String: Any]?) -> Void) {
+        fetchAny(url) { done($0 as? [String: Any]) }
+    }
+
+    private func fetchAny(_ url: String, done: @escaping (Any?) -> Void) {
         guard let u = URL(string: url) else { return done(nil) }
         var req = URLRequest(url: u, timeoutInterval: 20)
         req.setValue("DeskBuddy/0.4", forHTTPHeaderField: "User-Agent")
         URLSession.shared.dataTask(with: req) { data, _, err in
             if let err = err { Log.info("sports: fetch failed \(u.path): \(err.localizedDescription)") }
-            let obj = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+            let obj = data.flatMap { try? JSONSerialization.jsonObject(with: $0) }
             done(obj)
         }.resume()
     }
