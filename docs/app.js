@@ -10,11 +10,11 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)");
 
 // ---- settings ----
 const DEFAULTS = { teams: [], theme: "original", name: "BUDDY", h24: false, night: true, awake: true };
-const goodTeam = t => (t === WJC.key ? wjcOn() : !!TEAM[t]);
+const goodTeam = t => (t === WJC.key ? wjcOn() : Object.hasOwn(TEAM, t));
 function clean(c) {
   const o = { ...DEFAULTS, ...c };
   o.teams = [...new Set(Array.isArray(o.teams) ? o.teams : [])].filter(goodTeam).slice(0, 20);
-  if (!THEMES[o.theme]) o.theme = "original";
+  if (!Object.hasOwn(THEMES, o.theme)) o.theme = "original";
   o.name = String(o.name || "").toUpperCase().slice(0, 8).trim() || "BUDDY";
   return o;
 }
@@ -100,7 +100,8 @@ function drawClock(t) {
     [...DIG[c]].forEach((b, i) => b === "1" && dot(x + (i % 5), Math.floor(i / 5)));
     x += 6;
   }
-  $("#clock").innerHTML = `<svg viewBox="0 0 ${x - 1} 7" style="--w:${x - 1}" shape-rendering="crispEdges"><path d="${d}"/></svg>`;
+  $("#clock").innerHTML = `<svg viewBox="0 0 ${x - 1} 7" shape-rendering="crispEdges"><path d="${d}"/></svg>`;
+  $("#clock svg").style.setProperty("--w", x - 1);
   $("#clock").setAttribute("aria-label", t);
 }
 // the World Juniors are on the ticker and in the list, but they are not "your" games
