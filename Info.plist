@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key><string>com.deskbuddy.helper</string>
+  <key>CFBundleName</key><string>Desk Buddy Helper</string>
+  <key>CFBundleDisplayName</key><string>Desk Buddy Helper</string>
+  <key>CFBundleExecutable</key><string>DeskBuddyHelper</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>0.4.0</string>
+  <key>CFBundleVersion</key><string>4</string>
+  <key>LSMinimumSystemVersion</key><string>12.0</string>
+  <key>LSUIElement</key><true/>
+  <key>NSBluetoothAlwaysUsageDescription</key><string>Desk Buddy talks to your Car Thing over Bluetooth.</string>
+  <key>NSCalendarsFullAccessUsageDescription</key><string>Desk Buddy shows your next event on the Car Thing.</string>
+  <key>NSCalendarsUsageDescription</key><string>Desk Buddy shows your next event on the Car Thing.</string>
+  <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
+</dict>
+</plist>

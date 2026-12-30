@@ -1,0 +1,200 @@
+import AppKit
+import CoreGraphics
+import Foundation
+
+// Desk Buddy helper: a menu-bar app that watches what you're doing on the Mac and what
+// Spotify is playing, and streams it to the Car Thing over Bluetooth.
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var config = Config.load()
+    private lazy var link = CarThingLink(config: config)
+    private lazy var spotify = SpotifyWatcher(clientId: config.spotifyClientId)
+    private let sports = SportsWatcher()
+    private let calendar = CalendarWatcher()
+
+    private var statusItem: NSStatusItem!
+    private let linkLine = NSMenuItem(title: "Car Thing: starting…", action: nil, keyEquivalent: "")
+    private let appLine = NSMenuItem(title: "Mode: –", action: nil, keyEquivalent: "")
+    private let spotifyLine = NSMenuItem(title: "Spotify: –", action: nil, keyEquivalent: "")
+
+    private var frontApp = ""
+    private var mode = "desk"
+    private var asleep = false
+    private var screenLocked = false
+    private var heartbeat: Timer?
+    private var beats = 0
+    private var idleTimer: Timer?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        Log.info("=== Desk Buddy helper starting (macOS \(ProcessInfo.processInfo.operatingSystemVersionString))")
+        setupMenu()
+
+        // front app changes: instant, no polling, no permissions
+        let ws = NSWorkspace.shared.notificationCenter
+        ws.addObserver(self, selector: #selector(appActivated(_:)), name: NSWorkspace.didActivateApplicationNotification, object: nil)
+        ws.addObserver(self, selector: #selector(didWake), name: NSWorkspace.didWakeNotification, object: nil)
+        let dnc = DistributedNotificationCenter.default()
+        dnc.addObserver(self, selector: #selector(screenLock), name: NSNotification.Name("com.apple.screenIsLocked"), object: nil)
+        dnc.addObserver(self, selector: #selector(screenUnlock), name: NSNotification.Name("com.apple.screenIsUnlocked"), object: nil)
+        frontApp = NSWorkspace.shared.frontmostApplication?.localizedName ?? ""
+        recompute()
+
+        idleTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in self?.checkIdle() }
+        heartbeat = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in
+            guard let self = self else { return }
+            self.sendActivity()
+            // The Car Thing's screen can reload (e.g. after push-screen.sh) without the Bluetooth link
+            // dropping, so it would never hear about scores again until they change. Resend now and then.
+            self.beats += 1
+            if self.beats % 3 == 0 { self.sendScores(); self.sendCalendar() }
+            if self.beats % 30 == 3 {
+                for (url, data) in self.sports.logos { self.link.sendEvent("deskbuddy.logo", ["url": url, "data": data]) }
+            }
+        }
+
+        link.onStateChange = { [weak self] state in
+            guard let self = self else { return }
+            let name = self.link.deviceName.isEmpty ? "Car Thing" : self.link.deviceName
+            switch state {
+            case .connected: self.linkLine.title = "\(name): connected"
+            case .connecting: self.linkLine.title = "\(name): connecting…"
+            case .searching, .idle: self.linkLine.title = "Car Thing: looking…"
+            }
+            self.statusItem.button?.title = state == .connected ? "🏁" : "🏳"
+        }
+        link.onReady = { [weak self] in
+            self?.sendActivity()
+            self?.sendMusic()
+            self?.sendScores()
+            self?.sendCalendar()
+            for (url, data) in self?.sports.logos ?? [:] {
+                self?.link.sendEvent("deskbuddy.logo", ["url": url, "data": data])
+            }
+        }
+        link.start()
+
+        sports.onUpdate = { [weak self] _ in self?.sendScores() }
+        sports.onLogo = { [weak self] url, data in self?.link.sendEvent("deskbuddy.logo", ["url": url, "data": data]) }
+        sports.start()
+        calendar.onUpdate = { [weak self] _ in self?.sendCalendar() }
+        calendar.start()
+
+        spotify.onStatus = { [weak self] s in self?.spotifyLine.title = "Spotify: \(s.rawValue)" }
+        spotify.onUpdate = { [weak self] _ in
+            self?.sendMusic()
+            self?.updateSpotifyLine()
+        }
+        spotifyLine.title = "Spotify: \(spotify.status.rawValue)"
+        spotify.start()
+    }
+
+    // MARK: menu
+
+    private func setupMenu() {
+        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        statusItem.button?.title = "🏳"
+        let menu = NSMenu()
+        for item in [linkLine, appLine, spotifyLine] {
+            item.isEnabled = false
+            menu.addItem(item)
+        }
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Connect Spotify…", action: #selector(connectSpotify), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Open settings file", action: #selector(openConfig), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Open log", action: #selector(openLog), keyEquivalent: "").target = self
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Quit Desk Buddy helper", action: #selector(quit), keyEquivalent: "q").target = self
+        statusItem.menu = menu
+    }
+
+    @objc private func connectSpotify() { spotify.login() }
+    @objc private func openConfig() { NSWorkspace.shared.open(Paths.config) }
+    @objc private func openLog() { NSWorkspace.shared.open(Paths.log) }
+    @objc private func quit() { NSApp.terminate(nil) }
+
+    private func updateSpotifyLine() {
+        let np = spotify.current
+        if np.title.isEmpty { spotifyLine.title = "Spotify: \(spotify.status.rawValue), nothing playing" }
+        else { spotifyLine.title = "Spotify: \(np.playing ? "▶" : "❚❚") \(np.title) – \(np.artist)" }
+    }
+
+    // MARK: activity
+
+    @objc private func appActivated(_ note: Notification) {
+        let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+        frontApp = app?.localizedName ?? ""
+        recompute()
+    }
+
+    @objc private func didWake() { checkIdle() }
+    @objc private func screenLock() { screenLocked = true; recompute() }
+    @objc private func screenUnlock() { screenLocked = false; checkIdle(); recompute() }
+
+    private func checkIdle() {
+        guard config.sleepAfterMinutes > 0 else { if asleep { asleep = false; recompute() }; return }
+        let anyInput = CGEventType(rawValue: ~0)!
+        let idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: anyInput)
+        let shouldSleep = idle >= config.sleepAfterMinutes * 60
+        if shouldSleep != asleep {
+            asleep = shouldSleep
+            Log.info("idle \(Int(idle))s -> \(asleep ? "sleep" : "awake")")
+            recompute()
+        }
+    }
+
+    private func recompute() {
+        let newMode = (asleep || screenLocked) ? "sleep" : Rules.mode(for: frontApp, custom: config.customRules)
+        let changed = newMode != mode
+        mode = newMode
+        appLine.title = "Mode: \(mode.uppercased())  (\(frontApp.isEmpty ? "–" : frontApp))"
+        if changed { Log.info("front app: \(frontApp) -> \(mode)") }
+        sendActivity()
+    }
+
+    private func sendActivity() {
+        link.sendEvent("deskbuddy.activity", [
+            "app": frontApp,
+            "mood": mode,
+            "ts": Int(Date().timeIntervalSince1970 * 1000),
+        ])
+    }
+
+    private func sendScores() {
+        link.sendEvent("deskbuddy.scores", [
+            "items": sports.feed,
+        ])
+    }
+
+    private func sendCalendar() {
+        let n = calendar.next
+        let day: [[Any]] = calendar.blocks.map { [$0.start, $0.end, $0.title] }
+        link.sendEvent("deskbuddy.calendar", [
+            "title": n.title, "when": n.when, "now": n.now,
+            "day": day,
+            // the Car Thing's own clock and time zone can't be trusted, so send the Mac's
+            "ts": Int(Date().timeIntervalSince1970),
+            "tz": TimeZone.current.secondsFromGMT(),
+        ] as [String: Any])
+    }
+
+    private func sendMusic() {
+        let np = spotify.current
+        link.sendEvent("deskbuddy.music", [
+            "playing": np.playing,
+            "title": np.title,
+            "artist": np.artist,
+            "progressMs": np.progressMs,
+            "durationMs": np.durationMs,
+            "volume": np.volume,
+            "device": np.deviceName,
+            "trackId": np.trackId,
+            "ts": Int(Date().timeIntervalSince1970 * 1000),
+        ])
+    }
+}
+
+let app = NSApplication.shared
+let delegate = AppDelegate()
+app.delegate = delegate
+app.setActivationPolicy(.accessory)
+app.run()

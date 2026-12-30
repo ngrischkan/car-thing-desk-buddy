@@ -1,0 +1,8 @@
+{
+  "customRules": { "blender": "study" },
+  "deviceNamePrefix": "Nocturne",
+  "rfcommChannel": 2,
+  "sleepAfterMinutes": 5,
+  "spotifyClientId": "",
+  "teams": ["basketball/nba:5", "football/college-football:130"]
+}

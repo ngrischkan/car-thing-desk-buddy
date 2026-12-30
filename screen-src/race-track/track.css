@@ -1,0 +1,20 @@
+.dt{position:absolute;top:0;left:0;width:800px;height:130px;pointer-events:none;letter-spacing:.5px}
+.dt.dim{opacity:.5}
+.dt>div{position:absolute;white-space:nowrap}
+.dt-road{background:#33333a}
+.dt-b{background:#ff6a13}
+.dt-b.game{background:#ffcb05}
+.dt-b.past{background:#7a3410}
+.dt-b.game.past{background:#6e5a14}
+.dt-l{font-size:14px;line-height:17px;color:#f2efe6}
+.dt-l.past{color:#8a8a94}
+.dt-l.cur{color:#ff9a55;font-weight:700}
+.dt-l.game{color:#ffcb05}
+.dt-l.game.past{color:#9a8a4a}
+.dt-h{top:111px;font-size:13px;line-height:16px;color:#8a8a94}
+.dt-tm{top:55px;right:24px;color:#ff9a55;font-size:13px;line-height:16px}
+.dt-flag{width:8px;background:repeating-conic-gradient(#f2efe6 0 25%,#0b0b0c 0 50%) 0 0/8px 8px}
+.dt-now i{position:absolute;left:-1px;top:-1px;width:3px;height:27px;background:#fff}
+.dt-now svg{position:absolute;left:-30px;top:6px}
+.dt-clock{position:absolute;right:24px;top:10px;fill:#f2efe6}
+.dt-small{vertical-align:middle;margin-left:14px;font-size:22px;font-weight:700;color:var(--accent2)}

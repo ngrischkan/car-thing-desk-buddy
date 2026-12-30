@@ -1,0 +1,7 @@
+.DS_Store
+.build/
+*.log
+config.json
+spotify-tokens.json
+backup-before-*/
+*.backup-*
