@@ -295,8 +295,8 @@ function drawSettings() {
 function drawResults() {
   const words = plain($("#search").value).split(/\s+/).filter(Boolean);
   let list = words.length ? TEAMS.filter(t => { const s = plain(`${t.name} ${t.abbr} ${LEAGUES[t.lg].tag} ${LEAGUES[t.lg].name}`); return words.every(w => s.includes(w)); }) : TEAMS.filter(t => t.lg === tab);
-  // "michigan" should find Michigan before Michigan State
-  if (words.length) list.sort((a, b) => !plain(a.name).startsWith(words[0]) - !plain(b.name).startsWith(words[0]) || a.name.length - b.name.length);
+  // "michigan" should find Michigan before Michigan State, and "cavaliers" Cleveland before Virginia
+  if (words.length) list.sort((a, b) => !plain(a.name).startsWith(words[0]) - !plain(b.name).startsWith(words[0]) || !!LEAGUES[a.lg].college - !!LEAGUES[b.lg].college || a.name.length - b.name.length);
   $("#leagues").classList.toggle("off", !!words.length);
   if (wjcOn() && (words.length ? words.every(w => "world juniors hockey wjc".includes(w)) : tab === "nhl" || tab === "ncaah")) list = [{ key: WJC.key, name: "World Juniors (until Jan 5)", lg: null }, ...list];
   const rows = list.slice(0, 400).map(t => {
