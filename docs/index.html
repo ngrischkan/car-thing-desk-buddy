@@ -3,6 +3,9 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <!-- Only this page's own code runs, and it can only talk to the two score feeds. "deskbuddy:" is the Mac app. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' deskbuddy:; style-src 'self' deskbuddy:; font-src 'self' deskbuddy:; img-src 'self' deskbuddy: https://a.espncdn.com; connect-src 'self' deskbuddy: https://site.api.espn.com https://api.thescore.com; manifest-src 'self' deskbuddy:; worker-src 'self'; base-uri 'none'; form-action 'none'" />
+    <meta name="referrer" content="no-referrer" />
     <title>Desk Buddy</title>
     <meta name="description" content="A desk dashboard for any screen: a clock, your day's games as a race track, and a live ticker for your teams." />
     <meta name="theme-color" content="#0b0b0c" />
@@ -71,7 +74,7 @@
               <button type="button" id="install" hidden>Install the app</button>
               <button type="button" id="share">Copy a link with this setup</button>
             </div>
-            <p class="fine">Scores and headlines come from ESPN's public feeds. Your choices stay on this device. Not affiliated with ESPN or any team.</p>
+            <p class="fine">Scores and headlines come from ESPN and theScore, which can see your device's internet address, as with any website. Your choices stay on this device. Not affiliated with ESPN or any team.</p>
           </section>
         </div>
       </form>
