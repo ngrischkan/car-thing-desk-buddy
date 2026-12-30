@@ -17,6 +17,9 @@ rep('className:"screen"}),','className:"screen"}),dbD?dbTrack(dbD,z==="sleep"):n
 rep('nh(e){e.ellipse(140,20,5,5,"#3a3a40"),e.ellipse(142,18,4,4,U.bg)}','nh(e){e.ellipse(140,32,5,5,"#3a3a40"),e.ellipse(142,30,4,4,U.bg)}')
 rep('R-52','R-46'); rep('sin(k*Math.PI)*42','sin(k*Math.PI)*30')
 rep('u[p%u.length],76,30,','u[p%u.length],76,37,'); rep('"TEAM",70,14','"TEAM",70,22')
+# the dial: controls.js. An unknown volume (-1) must not be drawn as the made-up 70 the bars use
+rep('r({playing:_.playing,volume:H})','r({playing:_.playing,volume:H,canVol:_.volume>=0})')
+rep('I.jsxs("footer",{className:"ticker bl2"','I.jsx(DbControls,{audio:n,song:l,offline:!$n&&y-m>15e3}),I.jsxs("footer",{className:"ticker bl2"')
 i=s.rindex('new URLSearchParams(location.search).has("lab")')
-s=s[:i]+open(d+'/track.js').read()+s[i:]
-open(oj,'w').write(s); open(oc,'w').write(open(css).read()+'\n'+open(d+'/track.css').read())
+s=s[:i]+open(d+'/track.js').read()+open(d+'/controls.js').read()+s[i:]
+open(oj,'w').write(s); open(oc,'w').write(open(css).read()+'\n'+open(d+'/track.css').read()+open(d+'/controls.css').read())

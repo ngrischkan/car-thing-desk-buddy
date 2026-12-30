@@ -59,7 +59,11 @@ screen before swapping it in, and a dropped connection picks up where it left of
 1. Create an app at [developer.spotify.com/dashboard](https://developer.spotify.com/dashboard) with the redirect URI
    `http://127.0.0.1:8765/callback` and the Web API.
 2. Put its Client ID in `~/DeskBuddy/config.json` as `spotifyClientId`, then quit and reopen the helper.
-3. In the flag menu, pick **Connect Spotify…** and approve it in the browser.
+3. In the flag menu, pick **Connect Spotify…** and approve it in the browser. If you connected before the dial controls
+   existed, the menu says **Allow music controls…** instead: pick it once.
+
+The dial then controls your music (Spotify Premium only): turn it for volume, press it for the next song, press it twice
+for the previous one. Some devices, such as iPhones, don't let other apps change their volume.
 
 ## Make it yours
 
@@ -112,7 +116,7 @@ Logs are in `~/DeskBuddy/`. They can include your app names and Bluetooth device
 - `docs/`: the browser version, plain files with no build step. GitHub Pages serves this folder.
 - `mac-app/`: the Mac window and desktop widget, a thin app around `docs/`.
 - `screen/`: the built web page that runs on the Car Thing.
-- `screen-src/`: readable source for the race track, your look choices (`custom.json`), and the script that builds `screen/`.
+- `screen-src/`: readable source for the race track and the dial controls, your look choices (`custom.json`), and the script that builds `screen/`.
 
 **The original React source for the rest of the screen is lost.** `screen-src/base/` holds the built, minified page, and
 changes are made as patches on top of it. After editing `screen-src/race-track/`, run `bash screen-src/build.sh`.

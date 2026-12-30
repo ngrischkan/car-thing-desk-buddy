@@ -68,3 +68,10 @@
 /* now playing: stay right of the "next up" calendar line */
 .np{max-width:286px}
 .cal{color:var(--text)} /* so its "…" is visible */
+/* what the dial just did: a strip right above the ticker, gone after a moment */
+.dc{position:absolute;left:0;right:0;bottom:120px;height:44px;padding:0 24px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:16px;background:#0b0b0c;border-top:2px solid #33333a;color:#f2efe6;font-size:20px;white-space:nowrap}
+.dc-bar{display:flex;gap:4px}
+.dc-bar i{width:16px;height:20px;background:#33333a}
+.dc-bar i.on{background:#ff6a13}
+.dc-n{width:56px;text-align:right}
+.dc-i{fill:#ff6a13}
