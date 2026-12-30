@@ -117,8 +117,15 @@ function dbDay(ms,sched,items){
     if(nx.s>=mid+2*86400)line=null}
   return{now,d,ev,tmrw,a,b,line};
 }
+// real text width in px: Silkscreen's letters differ a lot (M, W and bold are much wider than I), so never guess per letter
+let dbCtx;
+function dbTw(t,bold,size){dbCtx=dbCtx||document.createElement("canvas").getContext("2d");dbCtx.font=(bold?"700 ":"400 ")+(size||14)+"px Silkscreen, monospace";
+  return Math.ceil(dbCtx.measureText(t).width+t.length*.5)}                  // .5 = letter-spacing of .dt
+// longest version of t that fits in w px, or "" when not even two letters would
+function dbFit(t,w,bold){if(dbTw(t,bold)<=w)return t;
+  for(let n=t.length-1;n>=2;n--){const c=t.slice(0,n).trimEnd()+"…";if(dbTw(c,bold)<=w)return c}return""}
 function dbTrack(m,asleep){
-  const X0=24,W=752,CH=8.9,x=s=>X0+W*Math.max(0,Math.min(1,((s-m.d)/3600-m.a)/(m.b-m.a))),r=Math.round;
+  const X0=24,W=752,x=s=>X0+W*Math.max(0,Math.min(1,((s-m.d)/3600-m.a)/(m.b-m.a))),r=Math.round;
   // overlapping events share the track in up to 3 lanes
   const lanesEnd=[],cl=[];let group=[],gEnd=-1;
   const flush=()=>{const n=Math.min(3,Math.max(1,...group.map(g=>g.lane+1)));group.forEach(g=>{g.n=n;g.lane=Math.min(g.lane,2)});group=[]};
@@ -129,18 +136,17 @@ function dbTrack(m,asleep){
   const kids=[],below=[];
   const rowOf=o=>o.lane>0?1:0;
   [0,1].forEach(row=>{const list=cl.filter(o=>rowOf(o)===row);let used=0;
-    list.forEach((o,k)=>{let l=x(o.s);const want=o.t.length*CH;
+    list.forEach((o,k)=>{let l=x(o.s);const bold=cur(o),want=dbTw(o.t,bold);
       if(l<used)l=used;                                  // squeezed by the label before it
       const nxt=list[k+1],lim=nxt?Math.max(x(nxt.s)-10,l):X0+W;
       if(!nxt||lim-l<want){const back=lim-want;if(!nxt&&back<l)l=Math.max(used,back)}
-      const n=Math.floor((lim-l)/CH);
-      if(n<3&&n<o.t.length)return;
-      const t=o.t.length<=n?o.t:o.t.slice(0,n-1).trimEnd()+"…",w=t.length*CH;used=l+w+10;
+      const t=nxt&&want<=lim+5-l?o.t:dbFit(o.t,lim-l,bold);if(!t)return;   // a whole name may use half the gap
+      const w=dbTw(t,bold);used=l+w+5;
       if(row)below.push([l-6,l+w+6]);
       kids.push(I.jsx("div",{className:"dt-l"+(past(o)?" past":cur(o)?" cur":"")+(o.g?" game":""),style:{left:r(l),top:row?111:72},children:t},"l"+row+k))})});
   const step=m.b-m.a>12?3:m.b-m.a>8?2:1;
-  for(let h=m.a;h<m.b;h+=step){const l=X0+W*(h-m.a)/(m.b-m.a);if(below.some(b=>l+26>b[0]&&l<b[1]))continue;
-    kids.push(I.jsx("div",{className:"dt-h",style:{left:r(l)},children:((h+11)%12+1)+(h%24<12?"A":"P")},"h"+h))}
+  for(let h=m.a;h<m.b;h+=step){const l=X0+W*(h-m.a)/(m.b-m.a),t=((h+11)%12+1)+(h%24<12?"A":"P");if(below.some(b=>l+dbTw(t,!1,13)>b[0]&&l<b[1]))continue;
+    kids.push(I.jsx("div",{className:"dt-h",style:{left:r(l)},children:t},"h"+h))}
   cl.forEach((o,k)=>{const l=r(x(o.s)),w=Math.max(4,r(x(o.e))-l-2),h=Math.floor(H/o.n);
     kids.push(I.jsx("div",{className:"dt-b"+(past(o)?" past":cur(o)?" cur":"")+(o.g?" game":""),style:{left:l,width:w,top:T+o.lane*h,height:o.n>1?h-1:H}},"b"+k))});
   if(!cl.length)kids.push(I.jsx("div",{className:"dt-l past",style:{left:X0,top:72},children:"OPEN TRACK TODAY"},"none"));

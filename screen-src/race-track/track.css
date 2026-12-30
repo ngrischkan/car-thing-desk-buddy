@@ -18,3 +18,6 @@
 .dt-now svg{position:absolute;left:-30px;top:6px}
 .dt-clock{position:absolute;right:24px;top:10px;fill:#f2efe6}
 .dt-small{vertical-align:middle;margin-left:14px;font-size:22px;font-weight:700;color:var(--accent2)}
+/* now playing: stay right of the "next up" calendar line */
+.np{max-width:286px}
+.cal{color:var(--text)} /* so its "…" is visible */
