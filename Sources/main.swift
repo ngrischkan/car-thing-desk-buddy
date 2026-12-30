@@ -49,7 +49,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // The Car Thing's screen can reload (e.g. after push-screen.sh) without the Bluetooth link
             // dropping, so it would never hear about scores again until they change. Resend now and then.
             self.beats += 1
-            if self.beats % 3 == 0 { self.sendScores(); self.sendCalendar() }
+            if self.beats % 3 == 0 { self.sendScores(); self.sendGames(); self.sendCalendar() }
             if self.beats % 30 == 3 {
                 for (url, data) in self.sports.logos { self.link.sendEvent("deskbuddy.logo", ["url": url, "data": data]) }
             }
@@ -70,6 +70,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.sendActivity()
             self?.sendMusic()
             self?.sendScores()
+            self?.sendGames()
             self?.sendCalendar()
             for (url, data) in self?.sports.logos ?? [:] {
                 self?.link.sendEvent("deskbuddy.logo", ["url": url, "data": data])
@@ -92,7 +93,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         undoItem.isEnabled = pusher.canUndo
         link.start()
 
-        sports.onUpdate = { [weak self] _ in self?.sendScores() }
+        sports.onUpdate = { [weak self] _ in self?.sendScores(); self?.sendGames() }
         sports.onLogo = { [weak self] url, data in self?.link.sendEvent("deskbuddy.logo", ["url": url, "data": data]) }
         sports.start()
         calendar.onUpdate = { [weak self] _ in self?.sendCalendar() }
@@ -186,6 +187,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         link.sendEvent("deskbuddy.scores", [
             "items": sports.feed,
         ])
+    }
+
+    /// Today's games for the list on the left. The screen drops them by itself when the day ends.
+    private func sendGames() {
+        link.sendEvent("deskbuddy.games", [
+            "items": sports.today.map { $0.dict },
+            "ts": Int(Date().timeIntervalSince1970),
+            "tz": TimeZone.current.secondsFromGMT(),
+        ] as [String: Any])
     }
 
     private func sendCalendar() {

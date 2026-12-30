@@ -78,6 +78,10 @@ Edit `~/DeskBuddy/config.json` on your Mac (flag menu > **Open settings file**).
 Team examples: `basketball/nba:5` (Cavaliers), `baseball/mlb:5` (Guardians), `hockey/nhl:29` (Blue Jackets),
 `football/college-football:130` (Michigan).
 
+The list on the left shows your teams' games today (yellow edge), then other big ones: ranked against ranked in college
+football and men's basketball, bowls with a ranked team, College Football Playoff games, NFL, NBA, NHL and MLB playoff
+games, and World Juniors games (the USA's, then everyone's from the quarterfinals). It hides on days with no games.
+
 New teams show up at the next score refresh, within 10 minutes. For the other settings, quit and reopen the helper.
 
 ### Colors, the name in the corner, and the ticker text

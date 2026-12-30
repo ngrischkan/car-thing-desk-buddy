@@ -73,6 +73,19 @@ enum WorldJuniors {
         return Board(games: games, standings: now < playoffs ? standings(table, all) : [])
     }
 
+    /// Today's games for the list on the screen: the USA's in the group stage, all of them from the quarterfinals on.
+    static func today(_ events: [[String: Any]], now: Date = Date()) -> [SportsWatcher.Today] {
+        guard now < hardStop else { return [] }
+        return events.compactMap(parse).filter { g in
+            SportsWatcher.isToday(g.date, live: g.item.live, now: now) && (!g.group || g.away == "USA" || g.home == "USA")
+        }.map { g in
+            var it = g.item
+            it.fav = false
+            if it.status != "TIME TBD" { it.start = Int(g.date.timeIntervalSince1970) }
+            return SportsWatcher.Today(item: it, at: Int(g.date.timeIntervalSince1970), event: "wjc \(g.away) \(g.home)")
+        }
+    }
+
     private static func parse(_ e: [String: Any]) -> Game? {
         guard let ds = e["game_date"] as? String, let date = gameDate.date(from: ds) else { return nil }
         let box = e["box_score"] as? [String: Any]
