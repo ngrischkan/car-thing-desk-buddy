@@ -10,6 +10,14 @@ final class SportsWatcher {
         var sport: String; var away: Side; var home: Side; var status: String
         var state: String; var live: Bool; var fav: Bool
         var start: Int = 0   // seconds since 1970, 0 when the time is TBD
+        /// The same game with a newer score and clock.
+        func updated(from s: Item) -> Item {
+            var x = self
+            x.away.score = s.away.score; x.home.score = s.home.score
+            x.state = s.state; x.live = s.live
+            if s.state != "pre" { x.status = s.status }
+            return x
+        }
         var key: String { "\(sport) \(away.abbr) \(home.abbr) \(status)" }
         var dict: [String: Any] {
             func side(_ x: Side) -> [String: Any] { ["abbr": x.abbr, "score": x.score, "rank": x.rank, "logo": x.logo, "name": x.name, "color": x.color, "record": x.record] }
@@ -24,6 +32,8 @@ final class SportsWatcher {
 
     var onUpdate: (([Item]) -> Void)?
     private(set) var items: [Item] = []
+    /// Today's list on the screen: every favourite's game still to finish today, then the important ones.
+    private(set) var today: [Today] = []
     private var timer: Timer?
     private var anyLive = false
     private var lastFetch = Date.distantPast
@@ -53,6 +63,22 @@ final class SportsWatcher {
     /// Ranked-vs-ranked games from these leagues are added as "big games".
     static let bigGameLeagues = ["football/college-football", "basketball/mens-college-basketball"]
 
+    /// Pro leagues whose playoff games count as important, whether or not a favourite plays in them.
+    static let playoffLeagues = ["football/nfl", "basketball/nba", "hockey/nhl", "baseball/mlb"]
+
+    /// One line of today's list.
+    struct Today: Equatable {
+        var item: Item
+        var at: Int          // when it starts (or the day, when the time is TBD), seconds since 1970
+        var event: String    // ESPN event id, so a game never shows twice
+        var league: String = ""
+        var dict: [String: Any] {
+            var d = item.dict
+            d["at"] = at
+            return d
+        }
+    }
+
     func start() {
         timer?.invalidate()
         timer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in self?.tick() }
@@ -60,8 +86,10 @@ final class SportsWatcher {
     }
 
     private func tick() {
-        // every minute while something is live, otherwise every 10 minutes
-        let gap: TimeInterval = anyLive ? 55 : 600
+        // every minute while something is live or due to start, otherwise every 10 minutes
+        let now = Int(Date().timeIntervalSince1970)
+        let due = today.contains { $0.item.state == "pre" && $0.item.start > 0 && $0.item.start <= now && now - $0.item.start < 2 * 3600 }
+        let gap: TimeInterval = anyLive || due ? 55 : 600
         if Date().timeIntervalSince(lastFetch) >= gap { refresh() }
     }
 
@@ -102,6 +130,8 @@ final class SportsWatcher {
     private var lastInfo = Date.distantPast
     private var juniors: [[String: Any]] = []        // World Juniors games as last fetched
     private var juniorsAt = Date.distantPast
+    private var teamToday: [String: [Today]] = [:]   // "league:id" -> its games today; kept when a fetch fails
+    private var bigToday: [String: [Today]] = [:]    // league -> today's important games; kept when a fetch fails
     private var leagueLogo: [String: String] = [:]   // sport label (NBA, CFB…) -> league logo URL
 
     /// ESPN's own college hockey icon is thin sticks with black tape, which disappears on the black league block.
@@ -125,6 +155,8 @@ final class SportsWatcher {
         let lock = NSLock()
         var games: [Int: [(item: Item, event: String, abbr: String)]] = [:]
         var big: [Item] = []
+        var newTeamToday: [String: [Today]] = [:]
+        var newBigToday: [String: [Today]] = [:]
         var newInfo: [String: TeamInfo] = [:]
         var newNews: [String: [Headline]] = [:]
         var newLeagueLogos: [String: String] = [:]
@@ -138,7 +170,8 @@ final class SportsWatcher {
                 for e in Self.pickTeamGames(events) {
                     if let it = Self.item(e, fav: true, league: league) { out.append((it, (e["id"] as? String) ?? "", abbr)) }
                 }
-                lock.lock(); games[idx] = out; lock.unlock()
+                let now = events.compactMap { Self.todayGame($0, fav: true, league: league) }
+                lock.lock(); games[idx] = out; if !abbr.isEmpty { newTeamToday[key] = now }; lock.unlock()
             }
             if leagueLogo[Self.sportLabel(league)] == nil && !Self.bigGameLeagues.contains(league) {
                 group.enter()
@@ -182,12 +215,26 @@ final class SportsWatcher {
                 for e in events where Self.isBigGame(e) {
                     if let it = Self.item(e, fav: false, league: league) { big.append(it) }
                 }
+                newBigToday[league] = events.filter { Self.isImportant($0, league: league) }.compactMap { Self.todayGame($0, fav: false, league: league) }
                 lock.unlock()
+            }
+        }
+        // Outside the playoffs these are only looked at with the records, every 30 minutes.
+        for league in Self.playoffLeagues where doInfo || !(bigToday[league] ?? []).isEmpty {
+            group.enter()
+            fetch("https://site.api.espn.com/apis/site/v2/sports/\(league)/scoreboard") { json in
+                defer { group.leave() }
+                guard let events = json?["events"] as? [[String: Any]] else { return }
+                let p = events.filter { Self.isImportant($0, league: league) }.compactMap { Self.todayGame($0, fav: false, league: league) }
+                lock.lock(); newBigToday[league] = p; lock.unlock()
             }
         }
         group.notify(queue: .main) { [weak self] in
             guard let self = self else { return }
             for (k, v) in newLeagueLogos { self.leagueLogo[k] = v }
+            for (k, v) in newTeamToday { self.teamToday[k] = v }
+            for (k, v) in newBigToday { self.bigToday[k] = v }
+            var mine = teamList.flatMap { self.teamToday["\($0.0):\($0.1)"] ?? [] }
             if doInfo {
                 // keep the old values for any team whose fetch failed this time
                 for (k, v) in newInfo { self.info[k] = v }
@@ -196,10 +243,12 @@ final class SportsWatcher {
             // second pass: game leaders for each favourite's game
             let g2 = DispatchGroup()
             var leaders: [String: [String: [String]]] = [:]   // event id -> team abbr -> lines
+            var scores: [String: Item] = [:]                  // event id -> the game as its summary has it, always current
             var eventLeagues = Set<String>()
             for (idx, t) in teamList.enumerated() {
                 for g in games[idx] ?? [] where !g.event.isEmpty { eventLeagues.insert("\(t.0)|\(g.event)") }
             }
+            for g in mine where !g.event.isEmpty { eventLeagues.insert("\(g.league)|\(g.event)") }
             for el in eventLeagues {
                 let parts = el.split(separator: "|").map(String.init)
                 guard parts.count == 2 else { continue }
@@ -208,15 +257,51 @@ final class SportsWatcher {
                     defer { g2.leave() }
                     guard let json = json else { return }
                     let l = Self.leaderLines(json)
-                    lock.lock(); leaders[parts[1]] = l; lock.unlock()
+                    let now = (json["header"] as? [String: Any]).flatMap { Self.item($0, fav: true, league: parts[0]) }
+                    lock.lock(); leaders[parts[1]] = l; scores[parts[1]] = now; lock.unlock()
                 }
             }
             g2.notify(queue: .main) { [weak self] in
                 guard let self = self else { return }
+                // the schedule can lag behind a game in progress, so the summary's score wins
+                for (idx, list) in games {
+                    games[idx] = list.map { g in
+                        var g = g
+                        if let s = scores[g.event] { g.item = g.item.updated(from: s) }
+                        return g
+                    }
+                }
+                mine = mine.map { g in
+                    var g = g
+                    if let s = scores[g.event] { g.item = g.item.updated(from: s) }
+                    return g
+                }
+                self.buildToday(mine: mine, others: self.bigToday.values.flatMap { $0 })
                 self.buildFeed(teamList: teamList, games: games, big: big, leaders: leaders)
             }
         }
     }
+
+    private func buildToday(mine: [Today], others: [Today]) {
+        var seen = Set<String>()
+        var mine = mine, others = others
+        if Date().timeIntervalSince(juniorsAt) < 25 * 60 {
+            let wj = WorldJuniors.today(juniors)
+            mine += wj.filter { $0.item.fav }
+            others += wj.filter { !$0.item.fav }
+        }
+        // live first, then what's still to come, each by start time. Finished (or postponed) games leave the list.
+        func order(_ list: [Today]) -> [Today] {
+            return list.filter { $0.item.state != "post" && Self.isToday(Date(timeIntervalSince1970: TimeInterval($0.at)), live: $0.item.live) && seen.insert($0.event).inserted }.sorted {
+                let a = $0.item.live ? 0 : 1, b = $1.item.live ? 0 : 1
+                return (a, $0.at, $0.event) < (b, $1.at, $1.event)
+            }
+        }
+        let list = order(mine) + order(others).prefix(10)
+        todayChanged = list != today
+        today = list
+    }
+    private var todayChanged = false
 
     private func buildFeed(teamList: [(String, String)], games: [Int: [(item: Item, event: String, abbr: String)]],
                            big: [Item], leaders: [String: [String: [String]]]) {
@@ -273,13 +358,14 @@ final class SportsWatcher {
         for u in leagueLogo.values { wantLogo(u) }
         for it in gameItems { wantLogo(it.away.logo); wantLogo(it.home.logo) }
         for t in info.values { wantLogo(t.side.logo) }
-        anyLive = gameItems.contains { $0.live }
+        for t in today { wantLogo(t.item.away.logo); wantLogo(t.item.home.logo) }
+        anyLive = gameItems.contains { $0.live } || today.contains { $0.item.live }
         items = gameItems
-        if !(out as NSArray).isEqual(to: feed) {
+        if todayChanged || !(out as NSArray).isEqual(to: feed) {
             feed = out
             let nNews = out.filter { ($0["kind"] as? String) == "news" }.count
             let nStat = out.filter { ($0["kind"] as? String) == "stat" }.count
-            Log.info("sports: \(gameItems.count) games (\(gameItems.filter { $0.live }.count) live), \(nStat) stats, \(nNews) headlines")
+            Log.info("sports: \(gameItems.count) games (\(gameItems.filter { $0.live }.count) live), \(nStat) stats, \(nNews) headlines, \(today.count) today")
             onUpdate?(items)
         }
     }
@@ -427,6 +513,30 @@ final class SportsWatcher {
         }()
     }
 
+    /// Starts today on the Mac's clock, or is still being played from last night.
+    static func isToday(_ d: Date, live: Bool, now: Date = Date()) -> Bool {
+        Calendar.current.isDate(d, inSameDayAs: now) || (live && abs(now.timeIntervalSince(d)) < 8 * 3600)
+    }
+
+    private static func todayGame(_ e: [String: Any], fav: Bool, league: String) -> Today? {
+        guard let d = date(e), isToday(d, live: state(e) == "in"), let it = item(e, fav: fav, league: league) else { return nil }
+        return Today(item: it, at: Int(d.timeIntervalSince1970), event: (e["id"] as? String) ?? it.key, league: league)
+    }
+
+    /// Worth a line even without a favourite in it: two ranked teams, a bowl with a ranked team,
+    /// a College Football Playoff game, or a pro playoff game.
+    static func isImportant(_ e: [String: Any], league: String) -> Bool {
+        guard let c = comp(e), let cs = c["competitors"] as? [[String: Any]], cs.count == 2 else { return false }
+        let ranked = cs.filter { (1...25).contains(rank($0)) }.count
+        if ranked == 2 { return true }
+        // ESPN season types: 1 preseason, 2 regular season, 3 postseason
+        guard ((e["season"] as? [String: Any])?["type"] as? NSNumber)?.intValue == 3 else { return false }
+        if playoffLeagues.contains(league) { return true }
+        guard league == "football/college-football" else { return false }
+        let note = ((c["notes"] as? [[String: Any]])?.first?["headline"] as? String) ?? ""
+        return ranked == 1 || note.localizedCaseInsensitiveContains("playoff") || note.localizedCaseInsensitiveContains("national championship")
+    }
+
     private static func score(_ c: [String: Any]) -> String {
         if let s = c["score"] as? String { return s }
         if let d = c["score"] as? [String: Any] {
@@ -467,6 +577,13 @@ final class SportsWatcher {
         }
         let st = state(e)
         let status: String
+        let name = ((((comp(e)?["status"] ?? e["status"]) as? [String: Any])?["type"] as? [String: Any])?["name"] as? String) ?? ""
+        if name.contains("POSTPONED") || name.contains("CANCEL") {   // "CANCELED" or "CANCELLED"
+            var a = side(away), h = side(home)
+            a.score = ""; h.score = ""
+            return Item(sport: sportLabel(league), away: a, home: h, status: name.contains("POSTPONED") ? "POSTPONED" : "CANCELED",
+                        state: "post", live: false, fav: fav, start: startSeconds(e))
+        }
         if st == "pre" { status = date(e).map { dayFmt.string(from: $0).uppercased() } ?? detail(e).uppercased() }
         else if st == "post" { status = "FINAL" }
         else { status = detail(e).uppercased() }
@@ -477,14 +594,27 @@ final class SportsWatcher {
     // MARK: logos (downloaded on the Mac, shrunk, sent to the Car Thing as data URLs)
 
     private func wantLogo(_ url: String) {
-        guard !url.isEmpty, logos[url] == nil, !logoPending.contains(url), let u = URL(string: url) else { return }
+        guard !url.isEmpty, logos[url] == nil, !logoPending.contains(url) else { return }
         logoPending.insert(url)
-        URLSession.shared.dataTask(with: u) { [weak self] data, _, _ in
-            let small = data.flatMap { Self.shrink($0, to: 48) }
+        // ESPN draws most team logos twice. The one for dark backgrounds comes first: a navy logo disappears on this screen.
+        let dark = url.contains("/teamlogos/") ? url.replacingOccurrences(of: "/500/", with: "/500-dark/") : url
+        fetchLogo(dark == url ? [url] : [dark, url], as: url)
+    }
+
+    /// Tries each address in turn and keeps the first that is a picture.
+    private func fetchLogo(_ tries: [String], as url: String) {
+        guard let first = tries.first, let u = URL(string: first) else {
+            logoPending.remove(url)
+            Log.info("sports: logo failed \(url)")
+            return
+        }
+        URLSession.shared.dataTask(with: u) { [weak self] data, resp, _ in
+            let ok = (resp as? HTTPURLResponse)?.statusCode == 200
+            let small = ok ? data.flatMap { Self.shrink($0, to: 48) } : nil
             DispatchQueue.main.async {
                 guard let self = self else { return }
+                guard let png = small else { return self.fetchLogo(Array(tries.dropFirst()), as: url) }
                 self.logoPending.remove(url)
-                guard let png = small else { Log.info("sports: logo failed \(url)"); return }
                 let d = "data:image/png;base64," + png.base64EncodedString()
                 self.logos[url] = d
                 self.onLogo?(url, d)

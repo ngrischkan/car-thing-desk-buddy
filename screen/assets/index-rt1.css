@@ -68,3 +68,20 @@
 /* now playing: stay right of the "next up" calendar line */
 .np{max-width:286px}
 .cal{color:var(--text)} /* so its "…" is visible */
+.gm{position:absolute;left:24px;top:138px;width:340px;padding-bottom:4px;background:var(--bg);font-family:"DB Cond","Roboto Condensed","Arial Narrow",sans-serif;color:#9a9aa2;white-space:nowrap;pointer-events:none}
+.gm.dim{opacity:.5}
+.gm-r{display:flex;align-items:center;height:42px;font-size:24px;font-weight:500}
+.gm-r.fav{color:#f2efe6}
+.gm-t{display:flex;align-items:center;flex:0 0 126px;min-width:0}
+.gm-lg{flex:0 0 28px;width:28px;height:28px;object-fit:contain;margin-right:7px}
+.gm-t b{margin-left:7px;font-weight:700}
+.gm-s{flex:1;min-width:0;text-align:right;font-size:18px;line-height:18px;overflow:hidden;text-overflow:ellipsis}
+.gm-s small{display:block;font-size:12px;line-height:12px;color:#9a9aa2}
+.gm-r.live .gm-s{color:var(--accent-light)}
+/* what the dial just did: a strip right above the ticker, gone after a moment */
+.dc{position:absolute;left:0;right:0;bottom:120px;height:44px;padding:0 24px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:16px;background:#0b0b0c;border-top:2px solid #33333a;color:#f2efe6;font-size:20px;white-space:nowrap}
+.dc-bar{display:flex;gap:4px}
+.dc-bar i{width:16px;height:20px;background:#33333a}
+.dc-bar i.on{background:#ff6a13}
+.dc-n{width:56px;text-align:right}
+.dc-i{fill:#ff6a13}

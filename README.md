@@ -59,7 +59,11 @@ screen before swapping it in, and a dropped connection picks up where it left of
 1. Create an app at [developer.spotify.com/dashboard](https://developer.spotify.com/dashboard) with the redirect URI
    `http://127.0.0.1:8765/callback` and the Web API.
 2. Put its Client ID in `~/DeskBuddy/config.json` as `spotifyClientId`, then quit and reopen the helper.
-3. In the flag menu, pick **Connect Spotify…** and approve it in the browser.
+3. In the flag menu, pick **Connect Spotify…** and approve it in the browser. If you connected before the dial controls
+   existed, the menu says **Allow music controls…** instead: pick it once.
+
+The dial then controls your music (Spotify Premium only): turn it for volume, press it for the next song, press it twice
+for the previous one. Some devices, such as iPhones, don't let other apps change their volume.
 
 ## Make it yours
 
@@ -77,6 +81,10 @@ Edit `~/DeskBuddy/config.json` on your Mac (flag menu > **Open settings file**).
 
 Team examples: `basketball/nba:5` (Cavaliers), `baseball/mlb:5` (Guardians), `hockey/nhl:29` (Blue Jackets),
 `football/college-football:130` (Michigan).
+
+The list on the left shows your teams' games today, then other big ones in grey. A game leaves the list when it ends. Big ones are ranked against ranked in college
+football and men's basketball, bowls with a ranked team, College Football Playoff games, NFL, NBA, NHL and MLB playoff
+games, and World Juniors games (Canada's, listed with your teams, then everyone's from the quarterfinals). It hides on days with no games.
 
 New teams show up at the next score refresh, within 10 minutes. For the other settings, quit and reopen the helper.
 
@@ -112,7 +120,7 @@ Logs are in `~/DeskBuddy/`. They can include your app names and Bluetooth device
 - `docs/`: the browser version, plain files with no build step. GitHub Pages serves this folder.
 - `mac-app/`: the Mac window and desktop widget, a thin app around `docs/`.
 - `screen/`: the built web page that runs on the Car Thing.
-- `screen-src/`: readable source for the race track, your look choices (`custom.json`), and the script that builds `screen/`.
+- `screen-src/`: readable source for the race track and the dial controls, your look choices (`custom.json`), and the script that builds `screen/`.
 
 **The original React source for the rest of the screen is lost.** `screen-src/base/` holds the built, minified page, and
 changes are made as patches on top of it. After editing `screen-src/race-track/`, run `bash screen-src/build.sh`.

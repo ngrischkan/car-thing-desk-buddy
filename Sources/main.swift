@@ -18,6 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let appLine = NSMenuItem(title: "Mode: –", action: nil, keyEquivalent: "")
     private let spotifyLine = NSMenuItem(title: "Spotify: –", action: nil, keyEquivalent: "")
     private let screenLine = NSMenuItem(title: "Screen update: none yet", action: nil, keyEquivalent: "")
+    private let spotifyItem = NSMenuItem(title: "Connect Spotify…", action: #selector(connectSpotify), keyEquivalent: "")
     private let undoItem = NSMenuItem(title: "Undo last screen update", action: #selector(undoScreen), keyEquivalent: "")
 
     private var frontApp = ""
@@ -49,7 +50,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // The Car Thing's screen can reload (e.g. after push-screen.sh) without the Bluetooth link
             // dropping, so it would never hear about scores again until they change. Resend now and then.
             self.beats += 1
-            if self.beats % 3 == 0 { self.sendScores(); self.sendCalendar() }
+            if self.beats % 3 == 0 { self.sendScores(); self.sendGames(); self.sendCalendar() }
             if self.beats % 30 == 3 {
                 for (url, data) in self.sports.logos { self.link.sendEvent("deskbuddy.logo", ["url": url, "data": data]) }
             }
@@ -70,6 +71,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.sendActivity()
             self?.sendMusic()
             self?.sendScores()
+            self?.sendGames()
             self?.sendCalendar()
             for (url, data) in self?.sports.logos ?? [:] {
                 self?.link.sendEvent("deskbuddy.logo", ["url": url, "data": data])
@@ -80,7 +82,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // New screens arrive in ~/DeskBuddy/outbox (see push-screen.sh) and go out over Bluetooth.
         pusher.send = { [weak self] message in self?.link.send(message) }
         pusher.isConnected = { [weak self] in self?.link.state == .connected }
-        link.onMessage = { [weak self] message in self?.pusher.handle(message) ?? false }
+        link.onMessage = { [weak self] message in
+            guard let self = self else { return false }
+            return self.pusher.handle(message) || self.handleControl(message)
+        }
         pusher.onStatus = { [weak self] text, finished in
             guard let self = self else { return }
             self.screenLine.title = "Screen update: \(text)"
@@ -92,13 +97,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         undoItem.isEnabled = pusher.canUndo
         link.start()
 
-        sports.onUpdate = { [weak self] _ in self?.sendScores() }
+        sports.onUpdate = { [weak self] _ in self?.sendScores(); self?.sendGames() }
         sports.onLogo = { [weak self] url, data in self?.link.sendEvent("deskbuddy.logo", ["url": url, "data": data]) }
         sports.start()
         calendar.onUpdate = { [weak self] _ in self?.sendCalendar() }
         calendar.start()
 
-        spotify.onStatus = { [weak self] s in self?.spotifyLine.title = "Spotify: \(s.rawValue)" }
+        spotify.onStatus = { [weak self] s in
+            guard let self = self else { return }
+            self.spotifyLine.title = "Spotify: \(s.rawValue)"
+            self.updateSpotifyItem()
+        }
         spotify.onUpdate = { [weak self] _ in
             self?.sendMusic()
             self?.updateSpotifyLine()
@@ -119,7 +128,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             menu.addItem(item)
         }
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Connect Spotify…", action: #selector(connectSpotify), keyEquivalent: "").target = self
+        spotifyItem.target = self
+        menu.addItem(spotifyItem)
         undoItem.target = self
         menu.addItem(undoItem)
         menu.addItem(withTitle: "Open settings file", action: #selector(openConfig), keyEquivalent: "").target = self
@@ -135,10 +145,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func openLog() { NSWorkspace.shared.open(Paths.log) }
     @objc private func quit() { NSApp.terminate(nil) }
 
+    private func updateSpotifyItem() {
+        spotifyItem.title = spotify.status == .ok && !spotify.canControl ? "Allow music controls…" : "Connect Spotify…"
+    }
+
     private func updateSpotifyLine() {
+        updateSpotifyItem()
         let np = spotify.current
         if np.title.isEmpty { spotifyLine.title = "Spotify: \(spotify.status.rawValue), nothing playing" }
         else { spotifyLine.title = "Spotify: \(np.playing ? "▶" : "❚❚") \(np.title) – \(np.artist)" }
+    }
+
+    /// The Car Thing's dial. The screen asks with the same calls Nocturne's own screen uses, because
+    /// Nocturne passes those on to the Mac. Returns true if the message was one of them.
+    private func handleControl(_ message: [String: Any?]) -> Bool {
+        guard message["type"] as? String == "call", let id = message["id"] as? String,
+              let method = message["method"] as? String else { return false }
+        let done: SpotifyWatcher.Done = { [weak self] error in
+            // Answer outside the Bluetooth read callback: sending is a blocking write.
+            DispatchQueue.main.async {
+                if let error = error { self?.link.send(["type": "error", "id": id, "error": "deskbuddy: \(error.text)"]) }
+                else { self?.link.send(["type": "result", "id": id, "result": ["status": "ok"]]) }
+            }
+        }
+        switch method {
+        case "spotify.player.next": spotify.skip(forward: true, done)
+        case "spotify.player.previous": spotify.skip(forward: false, done)
+        case "spotify.player.volume":
+            let params = message["params"] as? [String: Any?] ?? [:]
+            guard let percent = (params["volume_percent"] ?? nil).flatMap(Self.int) else { return false }
+            spotify.setVolume(percent, done)
+        default: return false
+        }
+        return true
+    }
+
+    private static func int(_ value: Any) -> Int? {
+        if let i = value as? Int { return i }
+        return (value as? NSNumber)?.intValue ?? (value as? Double).map { Int($0) }
     }
 
     // MARK: activity
@@ -186,6 +230,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         link.sendEvent("deskbuddy.scores", [
             "items": sports.feed,
         ])
+    }
+
+    /// Today's games for the list on the left. The screen drops them by itself when the day ends.
+    private func sendGames() {
+        link.sendEvent("deskbuddy.games", [
+            "items": sports.today.map { $0.dict },
+            "ts": Int(Date().timeIntervalSince1970),
+            "tz": TimeZone.current.secondsFromGMT(),
+        ] as [String: Any])
     }
 
     private func sendCalendar() {

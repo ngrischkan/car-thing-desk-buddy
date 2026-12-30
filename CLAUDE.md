@@ -10,6 +10,9 @@ Spotify Car Thing with Nocturne firmware.
 | App-to-mode rules, sleep time, device name, Spotify ID | `~/DeskBuddy/config.json` | quit and reopen the helper |
 | Theme, corner name, idle ticker text | `screen-src/custom.json` | `bash screen-src/build.sh`, then `bash push-screen.sh` |
 | The race track | `screen-src/race-track/track.js`, `track.css` | same |
+| Today's games list (middle left) | `screen-src/race-track/games.js`, `games.css` | same |
+| Which games count as important | `isImportant` in `Sources/Sports.swift` (World Juniors: `favourite` and `today` in `WorldJuniors.swift`) | `bash install.sh` |
+| What the dial does | `screen-src/race-track/controls.js`, `controls.css` (Spotify side: `Sources/Spotify.swift`) | same, plus `bash install.sh` for the Swift side |
 | Anything else on the screen | see "Changing the screen" | same |
 | What data is sent | `Sources/*.swift` | `bash install.sh` |
 
@@ -23,12 +26,24 @@ Team format is `league path:ESPN team id`. Check an id before using it:
 - Make screen changes as text replacements in `screen-src/race-track/patch.py`. Its `rep(old, new)` stops if `old` is not
   found exactly once. Add new components to `track.js`; `I.jsx` / `I.jsxs` is the JSX runtime and `q` is React there.
 - The screen is 800x480. The layout is tight: check for overlap with the track (top) and ticker (bottom 120px).
-- Preview without a device: `python3 -m http.server -d screen` and open `/?mood=code&scores`. Useful parameters: `mood`, `theme`, `scores`.
+- Preview without a device: `python3 -m http.server -d screen` and open `/?mood=code&scores`. Useful parameters: `mood`, `theme`, `scores`, `games`
+  (made-up games; `games=3` shows three).
+- While today's list shows, `c.current.side` is on: the driver's world moves 80px right and he stays out of the list. Check
+  every mood with and without `games`.
 
 ## Events sent to the screen
-`deskbuddy.activity`, `deskbuddy.music`, `deskbuddy.scores`, `deskbuddy.logo`, `deskbuddy.calendar`. They are sent in
+`deskbuddy.activity`, `deskbuddy.music`, `deskbuddy.scores`, `deskbuddy.logo`, `deskbuddy.calendar`, `deskbuddy.games`. They are sent in
 `Sources/main.swift`. To show new data, send a new event there and listen for it in the screen the way
 `deskbuddy.calendar` is handled. Use the Mac's time (`ts`, `tz`), because the Car Thing's clock can be wrong.
+
+## The dial and buttons
+- They reach the page as browser events: turning the dial is `wheel` (`deltaX`, right is positive), pressing it is `Enter`,
+  the four top buttons are `1` to `4`, the settings button is `m`, the back button is `Escape`. Only the dial is used so far.
+- The screen talks to the Mac with a WebSocket `request`. Nocturne passes it on as a `call` to the helper, which answers it in
+  `handleControl` in `main.swift`. Use Nocturne's own method names (`spotify.player.next`, `.previous`, `.volume`, `.play`,
+  `.pause`...): it checks their parameters, and may not pass on made-up names.
+- Helper errors that start with `deskbuddy: ` are shown on the screen as they are.
+- Controls need the `user-modify-playback-state` permission and Spotify Premium.
 
 ## How wireless screen updates work
 - `push-screen.sh` copies `screen/` to `~/DeskBuddy/outbox/screen`, then writes an id to `~/DeskBuddy/outbox/push`. The helper
