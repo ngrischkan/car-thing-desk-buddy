@@ -253,6 +253,7 @@ final class SportsWatcher {
             let entries = wj.games.map { $0.dict } + wj.standings.map { $0.dict }
             if wj.live { out = entries + out } else { out += entries }
             gameItems += wj.games
+            if !entries.isEmpty { leagueLogo[WorldJuniors.sport] = WorldJuniors.logoURL }
         }
         for b in big.filter({ !favKeys.contains($0.key) }).prefix(8) {
             gameItems.append(b)
@@ -475,7 +476,10 @@ final class SportsWatcher {
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
         NSGraphicsContext.current?.imageInterpolation = .high
-        src.draw(in: NSRect(x: 0, y: 0, width: px, height: px), from: .zero, operation: .copy, fraction: 1)
+        // keep the logo's shape: tall or wide ones are centred in the square, not stretched
+        let side = CGFloat(px), big = max(src.size.width, src.size.height)
+        let w = big > 0 ? side * src.size.width / big : side, h = big > 0 ? side * src.size.height / big : side
+        src.draw(in: NSRect(x: (side - w) / 2, y: (side - h) / 2, width: w, height: h), from: .zero, operation: .copy, fraction: 1)
         NSGraphicsContext.restoreGraphicsState()
         return rep.representation(using: .png, properties: [:])
     }
